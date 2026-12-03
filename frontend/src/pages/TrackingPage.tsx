@@ -1,22 +1,93 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Truck, Search, Send, AlertCircle } from 'lucide-react';
+import { Truck, Search, Send, AlertCircle, Clock, Sparkles } from 'lucide-react';
 import { trackingApi } from '../api/tracking';
 import { Shipment } from '../types';
 import { TrackingTimeline } from '../components/tracking/TrackingTimeline';
+import { Button, Skeleton, useToast } from '../components/ui';
+
+const RECENT_AWB_KEY = 'beliin_recent_awbs';
+
+function getRecentAwbs(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_AWB_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentAwb(awb: string) {
+  const clean = awb.trim();
+  if (!clean) return;
+  const list = getRecentAwbs().filter((a) => a !== clean);
+  localStorage.setItem(RECENT_AWB_KEY, JSON.stringify([clean, ...list].slice(0, 5)));
+}
+
+const SIM_PRESETS = [
+  {
+    status: 'picked_up',
+    label: 'Pickup Kurir',
+    location: 'Gudang Penjual — Jakarta Selatan',
+    description: 'Paket telah di-pickup oleh kurir AnterIn Express.',
+  },
+  {
+    status: 'in_transit',
+    label: 'Transit Hub',
+    location: 'Hub Sortir AnterIn Pusat',
+    description: 'Paket telah tiba di fasilitas penyortiran AnterIn.',
+  },
+  {
+    status: 'out_for_delivery',
+    label: 'Menuju Penerima',
+    location: 'Cabang Pengantaran Tujuan',
+    description: 'Kurir sedang membawa paket menuju alamat penerima.',
+  },
+  {
+    status: 'delivered',
+    label: 'Terkirim',
+    location: 'Alamat Penerima',
+    description: 'Paket telah diterima langsung oleh penerima.',
+  },
+];
 
 export const TrackingPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const toast = useToast();
+
   const [trackingNumber, setTrackingNumber] = useState(searchParams.get('tracking_number') || '');
+  const [recentAwbs, setRecentAwbs] = useState<string[]>(() => getRecentAwbs());
   const [shipment, setShipment] = useState<Shipment | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Simulation state
   const [simLocation, setSimLocation] = useState('Hub Transit Jakarta Selatan');
-  const [simDescription, setSimDescription] = useState('Paket telah tiba di fasilitas penyortiran AnterIn.');
+  const [simDescription, setSimDescription] = useState(
+    'Paket telah tiba di fasilitas penyortiran AnterIn.'
+  );
   const [simStatus, setSimStatus] = useState('in_transit');
   const [isSimulating, setIsSimulating] = useState(false);
+
+  const handleTrack = async (awb: string) => {
+    if (!awb.trim()) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await trackingApi.trackShipment(awb.trim());
+      setShipment(res.data);
+      saveRecentAwb(awb.trim());
+      setRecentAwbs(getRecentAwbs());
+    } catch (err: any) {
+      setErrorMsg(
+        err.response?.data?.message || 'Nomor resi tidak ditemukan. Pastikan nomor resi benar.'
+      );
+      setShipment(null);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     const q = searchParams.get('tracking_number');
@@ -26,27 +97,17 @@ export const TrackingPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  const handleTrack = async (awb: string) => {
-    if (!awb.trim()) return;
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await trackingApi.trackShipment(awb.trim());
-      setShipment(res.data);
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.message || 'Nomor resi tidak ditemukan. Pastikan nomor resi benar.');
-      setShipment(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (trackingNumber.trim()) {
       setSearchParams({ tracking_number: trackingNumber.trim() });
-      handleTrack(trackingNumber.trim());
     }
+  };
+
+  const handleApplyPreset = (preset: (typeof SIM_PRESETS)[number]) => {
+    setSimStatus(preset.status);
+    setSimLocation(preset.location);
+    setSimDescription(preset.description);
   };
 
   const handleAdvanceSimulation = async () => {
@@ -59,17 +120,22 @@ export const TrackingPage: React.FC = () => {
         description: simDescription,
       });
       setShipment(res.data);
+      toast.success('Status pergerakan kurir berhasil diperbarui!');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Gagal menambahkan event simulasi kurir.');
+      toast.error(err.response?.data?.message || 'Gagal menambahkan event simulasi kurir.');
     } finally {
       setIsSimulating(false);
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-8 space-y-8 pb-20">
+    <div className="max-w-4xl mx-auto py-4 sm:py-8 space-y-6 pb-20">
       {/* Brand Logistics Banner */}
-      <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 text-white rounded-3xl p-6 sm:p-10 shadow-lg relative overflow-hidden">
+      <div className="bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#0891B2] text-white rounded-3xl p-6 sm:p-10 shadow-elevated relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/15 blur-2xl"
+        />
         <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-3 text-center sm:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/20 rounded-full text-xs font-semibold backdrop-blur-xs">
@@ -79,64 +145,104 @@ export const TrackingPage: React.FC = () => {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               Lacak Pengiriman AnterIn Express
             </h1>
-            <p className="text-xs sm:text-sm text-orange-100 max-w-md leading-relaxed">
+            <p className="text-xs sm:text-sm text-cyan-100 max-w-md leading-relaxed">
               Ketahui posisi dan riwayat perjalanan paket belanjaanmu secara akurat dan transparan.
             </p>
           </div>
-          <img src="/anterin-logo-dummy.svg" alt="AnterIn" className="h-16 w-auto bg-white rounded-2xl p-2 shadow-md shrink-0" />
+          <img
+            src="/anterin-logo-dummy.svg"
+            alt="AnterIn"
+            className="h-16 w-auto bg-white rounded-2xl p-2 shadow-md shrink-0"
+          />
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+      {/* Search Bar & Recent History */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <input
               type="text"
-              placeholder="Masukkan Nomor Resi (Contoh: ANTERIN-EXP-...) ..."
+              placeholder="Masukkan Nomor Resi (Contoh: ANTERIN-EXP-...)"
               value={trackingNumber}
               onChange={(e) => setTrackingNumber(e.target.value)}
-              className="w-full pl-11 pr-4 py-3.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 font-mono"
+              className="w-full pl-11 pr-4 py-3 text-xs sm:text-sm bg-surface-bg border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-anterin-500/25 focus:border-anterin-500 font-mono transition-all"
             />
             <Search className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
           </div>
-          <button
+          <Button
             type="submit"
-            disabled={loading}
-            className="px-6 py-3.5 bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
+            variant="anterin"
+            size="lg"
+            isLoading={loading}
+            loadingText="Mencari..."
           >
-            {loading ? 'Mencari...' : 'Lacak Resi'}
-          </button>
+            Lacak Resi
+          </Button>
         </form>
 
+        {recentAwbs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-secondary">
+              <Clock className="w-3.5 h-3.5" /> Resi Terakhir:
+            </span>
+            {recentAwbs.map((awb) => (
+              <button
+                key={awb}
+                type="button"
+                onClick={() => setSearchParams({ tracking_number: awb })}
+                className="px-2.5 py-1 rounded-lg bg-anterin-50 hover:bg-anterin-100 text-anterin-800 border border-anterin-200/70 text-[11px] font-mono font-semibold transition-colors"
+              >
+                {awb}
+              </button>
+            ))}
+          </div>
+        )}
+
         {errorMsg && (
-          <div className="mt-4 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-800">
+          <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-xs text-rose-800">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
       </div>
 
+      {/* Loading Skeleton */}
+      {loading && <Skeleton className="h-72 w-full rounded-2xl" />}
+
       {/* Shipment Details & Timeline */}
-      {shipment && (
-        <div className="space-y-6">
+      {!loading && shipment && (
+        <div className="space-y-6 animate-fade-in">
           <TrackingTimeline shipment={shipment} />
 
           {/* Simulation Controls for testing courier events */}
-          <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-lg space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-xs font-bold text-orange-400 uppercase tracking-wider">
+          <div className="bg-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-elevated space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2 text-xs font-bold text-anterin-400 uppercase tracking-wider">
                 <Truck className="w-4 h-4" />
                 <span>Simulasi Kurir AnterIn (Sandbox Testing)</span>
               </div>
-              <span className="text-[10px] bg-slate-800 text-slate-400 px-2.5 py-0.5 rounded-full">
-                Developer & QA Tool
+              <span className="text-[10px] bg-slate-800 text-slate-300 px-2.5 py-0.5 rounded-full">
+                Developer &amp; QA Tool
               </span>
             </div>
 
-            <p className="text-xs text-slate-300">
-              Uji coba perpindahan status paket dan pembaruan riwayat lokasi kurir secara real-time:
-            </p>
+            {/* Quick Presets */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Template Cepat:
+              </span>
+              {SIM_PRESETS.map((preset) => (
+                <button
+                  key={preset.status}
+                  type="button"
+                  onClick={() => handleApplyPreset(preset)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold transition-colors"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -144,7 +250,7 @@ export const TrackingPage: React.FC = () => {
                 <select
                   value={simStatus}
                   onChange={(e) => setSimStatus(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  className="w-full text-xs p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-1 focus:ring-anterin-500"
                 >
                   <option value="picked_up">Kurir Telah Pickup (picked_up)</option>
                   <option value="in_transit">Sedang Transit (in_transit)</option>
@@ -159,7 +265,7 @@ export const TrackingPage: React.FC = () => {
                   type="text"
                   value={simLocation}
                   onChange={(e) => setSimLocation(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  className="w-full text-xs p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-1 focus:ring-anterin-500"
                 />
               </div>
 
@@ -169,21 +275,22 @@ export const TrackingPage: React.FC = () => {
                   type="text"
                   value={simDescription}
                   onChange={(e) => setSimDescription(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  className="w-full text-xs p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:ring-1 focus:ring-anterin-500"
                 />
               </div>
             </div>
 
             <div className="pt-2 flex justify-end">
-              <button
-                type="button"
+              <Button
+                variant="anterin"
+                size="sm"
+                isLoading={isSimulating}
+                loadingText="Memperbarui..."
                 onClick={handleAdvanceSimulation}
-                disabled={isSimulating}
-                className="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-xl shadow-md transition-colors flex items-center gap-2 disabled:opacity-50"
+                leftIcon={<Send className="w-3.5 h-3.5" />}
               >
-                <Send className="w-3.5 h-3.5" />
-                {isSimulating ? 'Memperbarui...' : 'Kirim Update Event Kurir'}
-              </button>
+                Kirim Update Event Kurir
+              </Button>
             </div>
           </div>
         </div>

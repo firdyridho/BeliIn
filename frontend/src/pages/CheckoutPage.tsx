@@ -1,21 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { MapPin, Truck, ShieldCheck, Plus, CheckCircle2, AlertCircle, ArrowRight, Store } from 'lucide-react';
+import {
+  MapPin,
+  Truck,
+  ShieldCheck,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  Store,
+} from 'lucide-react';
 import { authApi } from '../api/auth';
 import { checkoutApi } from '../api/checkout';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { UserAddress, ShippingServiceOption, CartItem } from '../types';
 import { formatRupiah } from '../utils/formatters';
+import { Button, Input, Modal, Skeleton, Textarea, useToast, cn } from '../components/ui';
 
 export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuthStore();
   const { cart, fetchCart } = useCartStore();
+  const toast = useToast();
 
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [showAddressForm, setShowAddressForm] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
   const [newAddress, setNewAddress] = useState({
     receiver_name: '',
     phone_number: '',
@@ -25,11 +37,9 @@ export const CheckoutPage: React.FC = () => {
     is_default: true,
   });
 
-  // Rates mapped by storeId: ShippingServiceOption[]
   const [storeRates, setStoreRates] = useState<Record<number, ShippingServiceOption[]>>({});
-  // Selected service_code per store: { [storeId]: service_code }
+  const [loadingRates, setLoadingRates] = useState(false);
   const [selectedServices, setSelectedServices] = useState<Record<number, string>>({});
-  // Buyer notes per store
   const [storeNotes, setStoreNotes] = useState<Record<number, string>>({});
 
   const [loading, setLoading] = useState(true);
@@ -67,13 +77,12 @@ export const CheckoutPage: React.FC = () => {
 
   const items = cart?.items || [];
 
-  // Group items by store
   const storeGroups = items.reduce((acc, item) => {
     const store = item.product?.store;
-    const storeId = store?.id || 0;
+    const storeId = store?.id || (item as any).store_id || 0;
     if (!acc[storeId]) {
       acc[storeId] = {
-        store,
+        store: store || { id: storeId, name: (item as any).store_name || 'Toko', city: 'Indonesia' },
         items: [],
         totalWeight: 0,
       };
@@ -84,12 +93,12 @@ export const CheckoutPage: React.FC = () => {
     return acc;
   }, {} as Record<number, { store: any; items: CartItem[]; totalWeight: number }>);
 
-  // Fetch shipping rates whenever selectedAddress changes
   useEffect(() => {
     async function loadRatesForStores() {
       const activeAddr = addresses.find((a) => a.id === selectedAddressId);
       const destinationCity = activeAddr?.city || 'Jakarta Selatan';
 
+      setLoadingRates(true);
       const ratesMap: Record<number, ShippingServiceOption[]> = {};
       const serviceDefaults: Record<number, string> = {};
 
@@ -102,10 +111,11 @@ export const CheckoutPage: React.FC = () => {
             total_weight: group.totalWeight || 500,
           });
           ratesMap[storeId] = res.data || [];
-          // Default to first service (AnterIn Express preferred)
           if (res.data && res.data.length > 0) {
             const anterinOpt = res.data.find((o) => o.service_code.includes('ANTERIN'));
-            serviceDefaults[storeId] = anterinOpt ? anterinOpt.service_code : res.data[0].service_code;
+            serviceDefaults[storeId] = anterinOpt
+              ? anterinOpt.service_code
+              : res.data[0].service_code;
           }
         } catch (err) {
           console.error(`Failed to get rates for store ${storeId}`, err);
@@ -114,6 +124,7 @@ export const CheckoutPage: React.FC = () => {
 
       setStoreRates(ratesMap);
       setSelectedServices((prev) => ({ ...serviceDefaults, ...prev }));
+      setLoadingRates(false);
     }
 
     if (Object.keys(storeGroups).length > 0 && selectedAddressId) {
@@ -123,20 +134,33 @@ export const CheckoutPage: React.FC = () => {
 
   const handleCreateAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingAddress(true);
     try {
       const res = await authApi.createAddress(newAddress);
       const created = res.data;
       setAddresses((prev) => [...prev, created]);
       setSelectedAddressId(created.id);
       setShowAddressForm(false);
+      setNewAddress({
+        receiver_name: '',
+        phone_number: '',
+        city: 'Jakarta Selatan',
+        postal_code: '12950',
+        full_address: '',
+        is_default: false,
+      });
+      toast.success('Alamat pengiriman baru berhasil disimpan.');
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Gagal menyimpan alamat.');
+      toast.error(err.response?.data?.message || 'Gagal menyimpan alamat.');
+    } finally {
+      setSavingAddress(false);
     }
   };
 
   const calculateSubtotal = () => {
     return items.reduce((sum, item) => {
-      const price = item.variant?.price || item.product?.base_price || 0;
+      const price =
+        item.variant?.price || (item as any).price_amount || item.product?.base_price || 0;
       return sum + price * item.quantity;
     }, 0);
   };
@@ -161,14 +185,15 @@ export const CheckoutPage: React.FC = () => {
 
   const handleProcessCheckout = async () => {
     if (!selectedAddressId) {
-      setErrorMsg('Silakan pilih alamat pengiriman.');
+      setErrorMsg('Silakan pilih alamat pengiriman terlebih dahulu.');
+      toast.warning('Pilih alamat pengiriman terlebih dahulu.');
       return;
     }
 
-    // Verify all stores have a chosen service
     for (const storeId of Object.keys(storeGroups)) {
       if (!selectedServices[Number(storeId)]) {
         setErrorMsg('Silakan pilih opsi kurir pengiriman untuk setiap toko.');
+        toast.warning('Pilih jasa pengiriman untuk setiap toko.');
         return;
       }
     }
@@ -199,16 +224,18 @@ export const CheckoutPage: React.FC = () => {
 
       const order = res.data;
       await fetchCart();
+      toast.success('Pesanan berhasil dibuat! Silakan selesaikan pembayaran.');
 
-      // Navigate to payment page
       if (order.payment?.payment_reference) {
         navigate(`/payment/${order.payment.payment_reference}`);
       } else {
         navigate(`/orders/${order.id}`);
       }
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Gagal memproses checkout. Silakan periksa stok produk.';
+      const msg =
+        err.response?.data?.message || 'Gagal memproses checkout. Silakan periksa stok produk.';
       setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -216,9 +243,12 @@ export const CheckoutPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto py-12 px-4 space-y-6 animate-pulse">
-        <div className="h-8 bg-slate-200 rounded w-1/4"></div>
-        <div className="h-64 bg-slate-200 rounded-3xl"></div>
+      <div className="max-w-7xl mx-auto py-8 space-y-6">
+        <Skeleton className="h-8 w-56" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <Skeleton className="lg:col-span-8 h-72 rounded-2xl" />
+          <Skeleton className="lg:col-span-4 h-64 rounded-2xl" />
+        </div>
       </div>
     );
   }
@@ -226,8 +256,8 @@ export const CheckoutPage: React.FC = () => {
   if (items.length === 0) {
     return (
       <div className="max-w-4xl mx-auto py-16 px-4 text-center">
-        <h2 className="text-lg font-bold text-slate-800">Tidak ada produk untuk dicheckout</h2>
-        <Link to="/cart" className="mt-4 inline-block text-xs font-bold text-blue-600 underline">
+        <h2 className="text-lg font-bold text-ink-primary">Tidak ada produk untuk dicheckout</h2>
+        <Link to="/cart" className="mt-4 inline-block text-xs font-bold text-brand-600 underline">
           Kembali ke Keranjang
         </Link>
       </div>
@@ -235,8 +265,27 @@ export const CheckoutPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-7xl mx-auto py-6 space-y-6 pb-20">
-      <h1 className="text-2xl font-extrabold text-slate-900">Checkout Pesanan</h1>
+    <div className="max-w-7xl mx-auto py-4 sm:py-6 space-y-6 pb-20">
+      {/* Header + 3-Step Checkout Stepper */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h1 className="text-2xl font-extrabold text-ink-primary tracking-tight">
+          Checkout Pesanan
+        </h1>
+
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <Link to="/cart" className="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            1. Keranjang
+          </Link>
+          <span className="text-slate-300">&rarr;</span>
+          <span className="px-3 py-1.5 rounded-full bg-brand-600 text-white shadow-2xs">
+            2. Pengiriman &amp; Kurir
+          </span>
+          <span className="text-slate-300">&rarr;</span>
+          <span className="px-3 py-1.5 rounded-full bg-slate-100 text-ink-secondary">
+            3. Pembayaran
+          </span>
+        </div>
+      </div>
 
       {errorMsg && (
         <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-2 text-xs text-rose-800">
@@ -246,130 +295,70 @@ export const CheckoutPage: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column (8 cols): Address & Per-Store Delivery */}
+        {/* Left Column (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
           {/* Shipping Address Section */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-blue-600" />
-                <h3 className="text-sm font-bold text-slate-900">Alamat Pengiriman</h3>
+                <MapPin className="w-4 h-4 text-brand-600" />
+                <h3 className="text-sm font-bold text-ink-primary">Alamat Pengiriman</h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddressForm(!showAddressForm)}
-                className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setShowAddressForm(true)}
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
               >
-                <Plus className="w-3.5 h-3.5" />
-                Tambah Alamat Baru
-              </button>
+                Alamat Baru
+              </Button>
             </div>
 
-            {/* Address Selection Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {addresses.map((addr) => {
-                const isSelected = selectedAddressId === addr.id;
-                return (
-                  <div
-                    key={addr.id}
-                    onClick={() => setSelectedAddressId(addr.id)}
-                    className={`p-4 rounded-xl border text-xs cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-bold text-slate-900 mb-1">
-                      <span>{addr.receiver_name} ({addr.city})</span>
-                      {isSelected && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
-                    </div>
-                    <p className="text-slate-600 leading-relaxed line-clamp-2">{addr.full_address}</p>
-                    <p className="text-slate-400 mt-1">{addr.phone_number} • Kodepos: {addr.postal_code}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* New Address Inline Form */}
-            {showAddressForm && (
-              <form onSubmit={handleCreateAddress} className="pt-4 border-t border-slate-100 space-y-3 bg-slate-50 p-4 rounded-xl">
-                <h4 className="text-xs font-bold text-slate-800">Form Alamat Pengiriman Baru</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">Nama Penerima</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.receiver_name}
-                      onChange={(e) => setNewAddress({ ...newAddress, receiver_name: e.target.value })}
-                      placeholder="Contoh: Budi Santoso"
-                      className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">No. Handphone</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.phone_number}
-                      onChange={(e) => setNewAddress({ ...newAddress, phone_number: e.target.value })}
-                      placeholder="08123456789"
-                      className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">Kota / Kabupaten</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.city}
-                      onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
-                      className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">Kode Pos</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.postal_code}
-                      onChange={(e) => setNewAddress({ ...newAddress, postal_code: e.target.value })}
-                      className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600 block mb-1">Alamat Lengkap (Jalan, RT/RW, No. Rumah)</label>
-                  <textarea
-                    required
-                    rows={2}
-                    value={newAddress.full_address}
-                    onChange={(e) => setNewAddress({ ...newAddress, full_address: e.target.value })}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowAddressForm(false)}
-                    className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-200 rounded-lg"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
-                  >
-                    Simpan Alamat
-                  </button>
-                </div>
-              </form>
+            {addresses.length === 0 ? (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between gap-3">
+                <span>Kamu belum memiliki alamat pengiriman tersimpan.</span>
+                <Button size="xs" variant="primary" onClick={() => setShowAddressForm(true)}>
+                  Tambah Alamat
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {addresses.map((addr) => {
+                  const isSelected = selectedAddressId === addr.id;
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      onClick={() => setSelectedAddressId(addr.id)}
+                      className={cn(
+                        'p-4 rounded-xl border text-xs text-left transition-all',
+                        isSelected
+                          ? 'border-brand-600 bg-brand-50/50 ring-2 ring-brand-500/20'
+                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                      )}
+                    >
+                      <div className="flex items-center justify-between font-bold text-ink-primary mb-1">
+                        <span>
+                          {addr.receiver_name} ({addr.city})
+                        </span>
+                        {isSelected && <CheckCircle2 className="w-4 h-4 text-brand-600 shrink-0" />}
+                      </div>
+                      <p className="text-ink-secondary leading-relaxed line-clamp-2">
+                        {addr.full_address}
+                      </p>
+                      <p className="text-ink-muted mt-1.5">
+                        {addr.phone_number} • Kodepos: {addr.postal_code}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
 
           {/* Per-Store Delivery & Items Section */}
-          <div className="space-y-6">
-            <h3 className="text-sm font-bold text-slate-900">Pesanan per Toko</h3>
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold text-ink-primary">Pesanan per Toko</h3>
 
             {Object.entries(storeGroups).map(([storeIdStr, group]) => {
               const storeId = Number(storeIdStr);
@@ -377,41 +366,56 @@ export const CheckoutPage: React.FC = () => {
               const selectedServiceCode = selectedServices[storeId];
 
               return (
-                <div key={storeId} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs space-y-4 p-5">
+                <div
+                  key={storeId}
+                  className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-card space-y-4 p-5"
+                >
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2">
-                      <Store className="w-4 h-4 text-blue-600" />
-                      <span className="text-xs font-bold text-slate-900">{group.store?.name}</span>
-                      <span className="text-[11px] text-slate-400">({group.store?.city})</span>
+                      <Store className="w-4 h-4 text-brand-600" />
+                      <span className="text-xs font-bold text-ink-primary">{group.store?.name}</span>
+                      <span className="text-[11px] text-ink-secondary">({group.store?.city})</span>
                     </div>
-                    <span className="text-xs text-slate-500">
-                      Total Berat: <strong>{group.totalWeight}g</strong>
+                    <span className="text-xs text-ink-secondary">
+                      Berat Total: <strong className="text-ink-primary">{group.totalWeight}g</strong>
                     </span>
                   </div>
 
                   {/* Items in this store */}
-                  <div className="space-y-3">
-                    {group.items.map((it) => (
-                      <div key={it.id} className="flex items-center justify-between text-xs">
-                        <span className="text-slate-800">
-                          {it.product?.name} ({it.variant?.name}) x {it.quantity}
-                        </span>
-                        <span className="font-semibold text-slate-900">
-                          {formatRupiah((it.variant?.price || 0) * it.quantity)}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="space-y-2.5">
+                    {group.items.map((it) => {
+                      const pName = (it as any).product_name || it.product?.name;
+                      const vName = (it as any).variant_name || it.variant?.name;
+                      const price = it.variant?.price || (it as any).price_amount || 0;
+                      return (
+                        <div key={it.id} className="flex items-center justify-between text-xs gap-2">
+                          <span className="text-ink-primary">
+                            {pName} {vName ? `(${vName})` : ''} × {it.quantity}
+                          </span>
+                          <span className="font-bold text-ink-primary shrink-0">
+                            {formatRupiah(price * it.quantity)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {/* Shipping Method Selector */}
-                  <div className="pt-3 border-t border-slate-100 space-y-2">
-                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <Truck className="w-4 h-4 text-orange-500" />
+                  <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                    <label className="text-xs font-bold text-ink-primary flex items-center gap-1.5">
+                      <Truck className="w-4 h-4 text-anterin-500" />
                       Pilih Jasa Pengiriman:
                     </label>
 
-                    {rates.length === 0 ? (
-                      <div className="text-xs text-slate-400 py-2">Memuat opsi ongkir...</div>
+                    {loadingRates && rates.length === 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <Skeleton className="h-14 rounded-xl" />
+                        <Skeleton className="h-14 rounded-xl" />
+                      </div>
+                    ) : rates.length === 0 ? (
+                      <div className="text-xs text-ink-secondary py-2">
+                        Memuat opsi ongkos kirim...
+                      </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {rates.map((rateOpt) => {
@@ -421,34 +425,44 @@ export const CheckoutPage: React.FC = () => {
                           return (
                             <label
                               key={rateOpt.service_code}
-                              className={`p-3 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
+                              className={cn(
+                                'p-3.5 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all',
                                 isChecked
-                                  ? 'border-blue-600 bg-blue-50/40 ring-1 ring-blue-500'
+                                  ? 'border-brand-600 bg-brand-50/40 ring-1 ring-brand-500'
                                   : 'border-slate-200 hover:border-slate-300'
-                              }`}
+                              )}
                             >
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2.5">
                                 <input
                                   type="radio"
                                   name={`shipping-${storeId}`}
                                   value={rateOpt.service_code}
                                   checked={isChecked}
-                                  onChange={() => setSelectedServices({ ...selectedServices, [storeId]: rateOpt.service_code })}
-                                  className="text-blue-600 focus:ring-blue-500"
+                                  onChange={() =>
+                                    setSelectedServices({
+                                      ...selectedServices,
+                                      [storeId]: rateOpt.service_code,
+                                    })
+                                  }
+                                  className="text-brand-600 focus:ring-brand-500"
                                 />
                                 <div>
-                                  <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                                  <div className="font-bold text-ink-primary flex items-center gap-1.5">
                                     <span>{rateOpt.service_name}</span>
                                     {isAnterIn && (
-                                      <span className="px-1.5 py-0.2 bg-orange-100 text-orange-800 text-[10px] font-bold rounded">
+                                      <span className="px-1.5 py-0.5 bg-anterin-100 text-anterin-800 text-[10px] font-bold rounded">
                                         AnterIn
                                       </span>
                                     )}
                                   </div>
-                                  <span className="text-[11px] text-slate-400">Estimasi: {rateOpt.etd}</span>
+                                  <span className="text-[11px] text-ink-secondary">
+                                    Estimasi: {rateOpt.etd}
+                                  </span>
                                 </div>
                               </div>
-                              <span className="font-bold text-blue-700">{formatRupiah(rateOpt.rate)}</span>
+                              <span className="font-extrabold text-brand-700">
+                                {formatRupiah(rateOpt.rate)}
+                              </span>
                             </label>
                           );
                         })}
@@ -457,13 +471,13 @@ export const CheckoutPage: React.FC = () => {
                   </div>
 
                   {/* Notes */}
-                  <div className="pt-2">
+                  <div className="pt-1">
                     <input
                       type="text"
                       placeholder="Catatan untuk penjual toko ini (opsional)..."
                       value={storeNotes[storeId] || ''}
                       onChange={(e) => setStoreNotes({ ...storeNotes, [storeId]: e.target.value })}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
                     />
                   </div>
                 </div>
@@ -472,56 +486,122 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column (4 cols): Order Summary & Checkout Trigger */}
+        {/* Right Column (4 cols): Order Summary */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 sticky top-24">
-            <h3 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-100">
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-card space-y-4 sticky top-28">
+            <h3 className="text-sm font-bold text-ink-primary pb-3 border-b border-slate-100">
               Ringkasan Pembayaran
             </h3>
 
-            <div className="space-y-3 text-xs text-slate-600">
+            <div className="space-y-3 text-xs text-ink-secondary">
               <div className="flex items-center justify-between">
                 <span>Subtotal Produk</span>
-                <span className="font-semibold text-slate-900">{formatRupiah(subtotal)}</span>
+                <span className="font-semibold text-ink-primary">{formatRupiah(subtotal)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Total Ongkos Kirim</span>
-                <span className="font-semibold text-slate-900">{formatRupiah(totalShipping)}</span>
+                <span className="font-semibold text-ink-primary">{formatRupiah(totalShipping)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Biaya Layanan Platform</span>
-                <span className="font-semibold text-slate-900">{formatRupiah(serviceFee)}</span>
+                <span className="font-semibold text-ink-primary">{formatRupiah(serviceFee)}</span>
               </div>
             </div>
 
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800">Total Tagihan</span>
-              <span className="text-xl font-black text-blue-700">{formatRupiah(grandTotal)}</span>
+              <span className="text-xs font-bold text-ink-primary">Total Tagihan</span>
+              <span className="text-xl font-black text-brand-700">{formatRupiah(grandTotal)}</span>
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              isLoading={submitting}
+              loadingText="Memproses Reservasi Stok..."
+              disabled={!selectedAddressId}
               onClick={handleProcessCheckout}
-              disabled={submitting || !selectedAddressId}
-              className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 text-xs disabled:opacity-50"
+              rightIcon={<ArrowRight className="w-4 h-4" />}
             >
-              {submitting ? 'Memproses Reservasi Stok...' : 'Bayar Sekarang'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              Bayar Sekarang
+            </Button>
 
-            <div className="pt-2 space-y-2 text-[11px] text-slate-400">
+            <div className="pt-2 space-y-2 text-[11px] text-ink-secondary">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>Stok otomatis dicadangkan 15 menit secara atomik.</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                <Truck className="w-3.5 h-3.5 text-anterin-500 shrink-0" />
                 <span>Pengiriman didukung resmi oleh kurir AnterIn Express.</span>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Add New Address Modal */}
+      <Modal
+        isOpen={showAddressForm}
+        onClose={() => setShowAddressForm(false)}
+        title="Tambah Alamat Pengiriman"
+        description="Pastikan detail alamat lengkap agar kurir AnterIn mudah menemukan lokasi."
+        size="md"
+      >
+        <form onSubmit={handleCreateAddress} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Nama Penerima"
+              requiredMark
+              required
+              value={newAddress.receiver_name}
+              onChange={(e) => setNewAddress({ ...newAddress, receiver_name: e.target.value })}
+              placeholder="Contoh: Budi Santoso"
+            />
+            <Input
+              label="No. Handphone"
+              requiredMark
+              required
+              value={newAddress.phone_number}
+              onChange={(e) => setNewAddress({ ...newAddress, phone_number: e.target.value })}
+              placeholder="08123456789"
+            />
+            <Input
+              label="Kota / Kabupaten"
+              requiredMark
+              required
+              value={newAddress.city}
+              onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+            />
+            <Input
+              label="Kode Pos"
+              requiredMark
+              required
+              value={newAddress.postal_code}
+              onChange={(e) => setNewAddress({ ...newAddress, postal_code: e.target.value })}
+            />
+          </div>
+
+          <Textarea
+            label="Alamat Lengkap (Jalan, RT/RW, No. Rumah)"
+            requiredMark
+            required
+            rows={3}
+            value={newAddress.full_address}
+            onChange={(e) => setNewAddress({ ...newAddress, full_address: e.target.value })}
+            placeholder="Jl. Sudirman No. 12, Kebayoran Baru..."
+          />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setShowAddressForm(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" isLoading={savingAddress}>
+              Simpan Alamat
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

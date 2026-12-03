@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, RotateCcw, X } from 'lucide-react';
+import {
+  Filter,
+  Search,
+  RotateCcw,
+  LayoutGrid,
+  List,
+  Heart,
+  X,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import { catalogApi } from '../api/catalog';
 import { Category, Product } from '../types';
 import { ProductCard } from '../components/catalog/ProductCard';
@@ -12,6 +22,10 @@ import {
   SHIPPING_OPTION_LIST,
 } from '../components/catalog/catalogFilterOptions';
 import { formatRupiah } from '../utils/formatters';
+import { Button, EmptyState, Modal, ProductCardSkeleton, cn } from '../components/ui';
+import { useWishlist } from '../utils/wishlist';
+
+type SortOption = 'latest' | 'price_asc' | 'price_desc' | 'name_asc';
 
 function parseListParam(value: string | null): string[] {
   if (!value) return [];
@@ -29,12 +43,26 @@ export const CatalogPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [meta, setMeta] = useState<{ current_page?: number; last_page?: number; total?: number }>({});
   const [loading, setLoading] = useState(true);
+
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [sortBy, setSortBy] = useState<SortOption>('latest');
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [localSearch, setLocalSearch] = useState(searchParams.get('search') || '');
+
+  const { wishlistIds } = useWishlist();
 
   const selectedCategory = searchParams.get('category_id')
     ? Number(searchParams.get('category_id'))
     : undefined;
   const searchQuery = searchParams.get('search') || '';
+  const currentPage = searchParams.get('page') ? Number(searchParams.get('page')) : 1;
+
+  useEffect(() => {
+    setLocalSearch(searchQuery);
+  }, [searchQuery]);
 
   const appliedFilters: CatalogFilters = useMemo(
     () => ({
@@ -52,6 +80,7 @@ export const CatalogPage: React.FC = () => {
   const hasActiveFilters = Boolean(
     selectedCategory ||
       searchQuery ||
+      wishlistOnly ||
       appliedFilters.isLocal ||
       appliedFilters.locations.length > 0 ||
       appliedFilters.paymentMethods.length > 0 ||
@@ -80,6 +109,8 @@ export const CatalogPage: React.FC = () => {
         const res = await catalogApi.getProducts({
           category_id: selectedCategory,
           search: searchQuery || undefined,
+          page: currentPage,
+          per_page: 16,
           is_local: appliedFilters.isLocal || undefined,
           locations: appliedFilters.locations.length ? appliedFilters.locations : undefined,
           payment_methods: appliedFilters.paymentMethods.length
@@ -95,6 +126,7 @@ export const CatalogPage: React.FC = () => {
           max_price: appliedFilters.maxPrice ? Number(appliedFilters.maxPrice) : undefined,
         });
         setProducts(res.data || []);
+        setMeta(res.meta || {});
       } catch (err) {
         console.error(err);
       } finally {
@@ -102,20 +134,42 @@ export const CatalogPage: React.FC = () => {
       }
     }
     fetchProducts();
-  }, [selectedCategory, searchQuery, appliedFilters]);
+  }, [selectedCategory, searchQuery, currentPage, appliedFilters]);
 
   const handleCategoryChange = (catId?: number) => {
     const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('page');
     if (catId) {
       nextParams.set('category_id', catId.toString());
     } else {
       nextParams.delete('category_id');
     }
     setSearchParams(nextParams);
+    setMobileFilterOpen(false);
+  };
+
+  const handleLocalSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('page');
+    if (localSearch.trim()) {
+      nextParams.set('search', localSearch.trim());
+    } else {
+      nextParams.delete('search');
+    }
+    setSearchParams(nextParams);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('page', String(nextPage));
+    setSearchParams(nextParams);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleApplyFilters = (filters: CatalogFilters) => {
     const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('page');
 
     const setOrDelete = (key: string, value?: string) => {
       if (value) {
@@ -143,6 +197,7 @@ export const CatalogPage: React.FC = () => {
     setOrDelete('max_price', filters.maxPrice || undefined);
 
     setSearchParams(nextParams);
+    setMobileFilterOpen(false);
   };
 
   const handleRemoveFilterChip = (updater: (prev: CatalogFilters) => CatalogFilters) => {
@@ -151,16 +206,75 @@ export const CatalogPage: React.FC = () => {
 
   const handleResetFilters = () => {
     setSearchParams(new URLSearchParams());
+    setSortBy('latest');
+    setWishlistOnly(false);
+    setLocalSearch('');
+    setMobileFilterOpen(false);
   };
 
+  const displayedProducts = useMemo(() => {
+    let list = [...products];
+
+    if (wishlistOnly) {
+      list = list.filter((p) => wishlistIds.includes(p.id));
+    }
+
+    if (sortBy === 'price_asc') {
+      list.sort(
+        (a, b) => (a.min_price || a.base_price || 0) - (b.min_price || b.base_price || 0)
+      );
+    } else if (sortBy === 'price_desc') {
+      list.sort(
+        (a, b) => (b.min_price || b.base_price || 0) - (a.min_price || a.base_price || 0)
+      );
+    } else if (sortBy === 'name_asc') {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    return list;
+  }, [products, sortBy, wishlistOnly, wishlistIds]);
+
+  const activeCategoryName = categories.find((c) => c.id === selectedCategory)?.name;
+
   const activeFilterChips: { key: string; label: string; onRemove: () => void }[] = [
+    ...(activeCategoryName
+      ? [
+          {
+            key: 'category',
+            label: `Kategori: ${activeCategoryName}`,
+            onRemove: () => handleCategoryChange(undefined),
+          },
+        ]
+      : []),
+    ...(searchQuery
+      ? [
+          {
+            key: 'search',
+            label: `"${searchQuery}"`,
+            onRemove: () => {
+              const next = new URLSearchParams(searchParams);
+              next.delete('search');
+              next.delete('page');
+              setSearchParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(wishlistOnly
+      ? [
+          {
+            key: 'wishlist',
+            label: 'Wishlist Saya',
+            onRemove: () => setWishlistOnly(false),
+          },
+        ]
+      : []),
     ...(appliedFilters.isLocal
       ? [
           {
             key: 'local',
             label: 'Lokal',
-            onRemove: () =>
-              handleRemoveFilterChip((prev) => ({ ...prev, isLocal: false })),
+            onRemove: () => handleRemoveFilterChip((prev) => ({ ...prev, isLocal: false })),
           },
         ]
       : []),
@@ -222,45 +336,147 @@ export const CatalogPage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Header & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col md:flex-row items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Katalog Produk BeliIn</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Menampilkan {products.length} produk pilihan berkualitas
-            {searchQuery ? ` untuk "${searchQuery}"` : ''}
-          </p>
+      {/* Header & Interactive Controls */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-ink-primary tracking-tight">
+              Katalog Produk BeliIn
+            </h1>
+            <p className="text-xs sm:text-sm text-ink-secondary mt-0.5">
+              Menampilkan <strong className="text-ink-primary">{displayedProducts.length}</strong> produk
+              {meta.total ? ` dari total ${meta.total} produk` : ''}
+              {searchQuery ? ` untuk "${searchQuery}"` : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Mobile Filter Trigger */}
+            <Button
+              variant="outline"
+              size="sm"
+              className="lg:hidden"
+              onClick={() => setMobileFilterOpen(true)}
+              leftIcon={<Filter className="w-3.5 h-3.5 text-brand-600" />}
+            >
+              Filter
+            </Button>
+
+            {/* Wishlist Quick Toggle */}
+            <button
+              type="button"
+              onClick={() => setWishlistOnly((v) => !v)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all',
+                wishlistOnly
+                  ? 'bg-rose-50 border-rose-200 text-rose-700'
+                  : 'bg-surface-bg border-slate-200 text-ink-primary hover:border-rose-200'
+              )}
+            >
+              <Heart
+                className={cn('w-3.5 h-3.5', wishlistOnly ? 'fill-rose-500 text-rose-500' : 'text-slate-400')}
+              />
+              <span>Wishlist ({wishlistIds.length})</span>
+            </button>
+
+            {/* Sort Select */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-bg border border-slate-200 text-xs">
+              <span className="text-ink-secondary hidden sm:inline">Urutkan:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label="Urutkan produk"
+                className="bg-transparent font-bold text-ink-primary focus:outline-none cursor-pointer"
+              >
+                <option value="latest">Terbaru</option>
+                <option value="price_asc">Harga Terendah</option>
+                <option value="price_desc">Harga Tertinggi</option>
+                <option value="name_asc">Nama A - Z</option>
+              </select>
+            </div>
+
+            {/* Grid / List View Switcher */}
+            <div className="inline-flex items-center p-1 rounded-xl bg-surface-bg border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Tampilan Grid"
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  viewMode === 'grid'
+                    ? 'bg-white text-brand-600 shadow-2xs'
+                    : 'text-ink-secondary hover:text-ink-primary'
+                )}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="Tampilan List"
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  viewMode === 'list'
+                    ? 'bg-white text-brand-600 shadow-2xs'
+                    : 'text-ink-secondary hover:text-ink-primary'
+                )}
+              >
+                <List className="w-4 h-4" />
+              </button>
+            </div>
+
+            {hasActiveFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleResetFilters}
+                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+              >
+                Reset
+              </Button>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          {hasActiveFilters && (
+        {/* Inline Catalog Search */}
+        <div className="pt-3 border-t border-slate-100">
+          <form onSubmit={handleLocalSearchSubmit} className="relative max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder="Saring nama atau deskripsi produk..."
+              className="w-full pl-9 pr-20 py-2 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
+            />
             <button
-              onClick={handleResetFilters}
-              className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1.5"
+              type="submit"
+              className="absolute right-1.5 top-1 px-3 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Filter
+              Terapkan
             </button>
-          )}
+          </form>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* Sidebar Filters */}
-        <div className="lg:col-span-1 space-y-6">
-          <CatalogFilterSidebar
-            categories={categories}
-            selectedCategory={selectedCategory}
-            onCategoryChange={handleCategoryChange}
-            appliedFilters={appliedFilters}
-            onApplyFilters={handleApplyFilters}
-          />
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 lg:gap-8">
+        {/* Desktop Sidebar Filters */}
+        <aside className="hidden lg:block lg:col-span-1">
+          <div className="sticky top-28">
+            <CatalogFilterSidebar
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onCategoryChange={handleCategoryChange}
+              appliedFilters={appliedFilters}
+              onApplyFilters={handleApplyFilters}
+            />
+          </div>
+        </aside>
 
-        {/* Product Grid */}
+        {/* Product Grid / List */}
         <div className="lg:col-span-3 space-y-4">
           {activeFilterChips.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center gap-2">
+            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center gap-2 shadow-2xs">
               <span className="text-xs font-semibold text-slate-500 mr-1">Filter Aktif:</span>
               {activeFilterChips.map((chip) => (
                 <button
@@ -277,41 +493,81 @@ export const CatalogPage: React.FC = () => {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6">
               {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div
-                  key={n}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 h-72 animate-pulse space-y-4"
-                >
-                  <div className="w-full h-40 bg-slate-200 rounded-xl"></div>
-                  <div className="h-4 bg-slate-200 rounded w-3/4"></div>
-                  <div className="h-4 bg-slate-200 rounded w-1/2"></div>
-                </div>
+                <ProductCardSkeleton key={n} />
               ))}
             </div>
-          ) : products.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
-              <Search className="w-10 h-10 text-slate-300 mx-auto" />
-              <h3 className="text-base font-bold text-slate-800">Tidak ada produk yang cocok</h3>
-              <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Coba ubah kata kunci pencarian, pilih kategori lain, atau sesuaikan filter Anda.
-              </p>
-              <button
-                onClick={handleResetFilters}
-                className="mt-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition-colors"
-              >
-                Tampilkan Semua Produk
-              </button>
+          ) : displayedProducts.length === 0 ? (
+            <EmptyState
+              icon={<Search className="w-7 h-7 text-brand-600" />}
+              title="Tidak ada produk yang cocok"
+              description="Coba ubah kata kunci pencarian, rentang harga, atau sesuaikan filter Anda."
+              action={
+                <Button variant="primary" size="md" onClick={handleResetFilters}>
+                  Tampilkan Semua Produk
+                </Button>
+              }
+            />
+          ) : viewMode === 'grid' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6">
+              {displayedProducts.map((product) => (
+                <ProductCard key={product.id} product={product} layout="grid" />
+              ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+            <div className="space-y-4">
+              {displayedProducts.map((product) => (
+                <ProductCard key={product.id} product={product} layout="list" />
               ))}
+            </div>
+          )}
+
+          {/* Pagination */}
+          {meta.last_page && meta.last_page > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-4">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage <= 1}
+                onClick={() => handlePageChange(currentPage - 1)}
+                leftIcon={<ChevronLeft className="w-4 h-4" />}
+              >
+                Sebelumnya
+              </Button>
+              <span className="px-3 py-1.5 text-xs font-bold text-ink-secondary">
+                Halaman {currentPage} dari {meta.last_page}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage >= meta.last_page}
+                onClick={() => handlePageChange(currentPage + 1)}
+                rightIcon={<ChevronRight className="w-4 h-4" />}
+              >
+                Berikutnya
+              </Button>
             </div>
           )}
         </div>
       </div>
+
+      {/* Mobile Filter Modal */}
+      <Modal
+        isOpen={mobileFilterOpen}
+        onClose={() => setMobileFilterOpen(false)}
+        title="Filter Katalog"
+        description="Sesuaikan kategori, lokasi, pengiriman & rentang harga"
+        size="md"
+      >
+        <CatalogFilterSidebar
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onCategoryChange={handleCategoryChange}
+          appliedFilters={appliedFilters}
+          onApplyFilters={handleApplyFilters}
+        />
+      </Modal>
     </div>
   );
 };
