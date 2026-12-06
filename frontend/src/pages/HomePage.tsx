@@ -1,164 +1,280 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ArrowRight, Truck, ShieldCheck, Zap, ShoppingBag, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ShoppingBag, RefreshCw, AlertCircle, Heart, SlidersHorizontal } from 'lucide-react';
 import { catalogApi } from '../api/catalog';
 import { Category, Product } from '../types';
 import { ProductCard } from '../components/catalog/ProductCard';
+import { Button, EmptyState, ProductCardSkeleton, Skeleton, cn } from '../components/ui';
+import { HeroBanner } from '../components/home/HeroBanner';
+import { CategorySection } from '../components/home/CategorySection';
+import { MarketplaceFeaturesSection } from '../components/home/MarketplaceFeaturesSection';
+import { useWishlist } from '../utils/wishlist';
 
 export const HomePage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedTab, setSelectedTab] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'price_asc' | 'price_desc'>('default');
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [catsRes, prodsRes] = await Promise.all([
-          catalogApi.getCategories(),
-          catalogApi.getProducts({ per_page: 8 }),
-        ]);
-        setCategories(catsRes.data || []);
-        setProducts(prodsRes.data || []);
-      } catch (err) {
-        console.error('Failed to load home data', err);
-      } finally {
-        setLoading(false);
-      }
+  const { wishlistIds } = useWishlist();
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [catsRes, prodsRes] = await Promise.all([
+        catalogApi.getCategories(),
+        catalogApi.getProducts({ per_page: 12 }),
+      ]);
+      setCategories(catsRes.data || []);
+      setProducts(prodsRes.data || []);
+    } catch (err) {
+      console.error('Failed to load home data', err);
+      setError('Gagal memuat data produk dan kategori. Periksa koneksi Anda lalu coba lagi.');
+    } finally {
+      setLoading(false);
     }
-    loadData();
   }, []);
 
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const filteredProducts = useMemo(() => {
+    let list = [...products];
+
+    if (selectedTab === 'wishlist') {
+      list = list.filter((p) => wishlistIds.includes(p.id));
+    } else if (selectedTab !== 'all') {
+      const catId = Number(selectedTab);
+      list = list.filter((p) => p.category_id === catId || p.category?.id === catId);
+    }
+
+    if (sortBy === 'price_asc') {
+      list.sort(
+        (a, b) => (a.min_price || a.base_price || 0) - (b.min_price || b.base_price || 0)
+      );
+    } else if (sortBy === 'price_desc') {
+      list.sort(
+        (a, b) => (b.min_price || b.base_price || 0) - (a.min_price || a.base_price || 0)
+      );
+    }
+
+    return list;
+  }, [products, selectedTab, sortBy, wishlistIds]);
+
+  const featuredProducts = filteredProducts.slice(0, 5);
+  const latestProducts = filteredProducts.length > 5 ? filteredProducts.slice(5) : [];
+
   return (
-    <div className="space-y-12 pb-16">
-      {/* Hero Banner Section */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-indigo-800 to-slate-900 text-white shadow-xl">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
-        <div className="relative max-w-7xl mx-auto px-6 py-16 sm:py-24 lg:px-12 flex flex-col md:flex-row items-center justify-between gap-10">
-          <div className="space-y-6 max-w-2xl text-center md:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold text-blue-200">
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>Platform Marketplace Generasi Baru</span>
+    <div className="space-y-6 sm:space-y-8 pb-12">
+      {/* 1. Interactive Hero Carousel */}
+      <HeroBanner />
+
+      {/* 2. Categories Section */}
+      <CategorySection categories={categories} loading={loading} />
+
+      {/* 3. Interactive Products Showcase */}
+      {loading ? (
+        <section className="space-y-5">
+          <div className="flex items-end justify-between gap-4">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-44 rounded-lg" />
+              <Skeleton className="h-4 w-64 rounded-md" />
             </div>
-
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Belanja Cerdas, Pengiriman Kilat dengan <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-amber-300">AnterIn Express</span>.
-            </h1>
-
-            <p className="text-sm sm:text-base text-blue-100 max-w-xl leading-relaxed">
-              Jelajahi jutaan produk dari toko terverifikasi. Transaksi aman, reservasi stok terjamin, dan pengiriman kilat langsung terlacak ke depan pintu rumahmu.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 pt-2">
-              <Link
-                to="/catalog"
-                className="px-6 py-3.5 bg-white text-blue-700 hover:bg-blue-50 font-bold rounded-2xl shadow-lg transition-transform transform hover:-translate-y-0.5 flex items-center gap-2 text-sm"
-              >
-                Mulai Belanja Sekarang
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to="/tracking"
-                className="px-6 py-3.5 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-2xl border border-white/20 backdrop-blur-md transition-colors flex items-center gap-2 text-sm"
-              >
-                <Truck className="w-4 h-4 text-orange-400" />
-                Lacak Resi AnterIn
-              </Link>
-            </div>
+            <Skeleton className="h-4 w-24 rounded-md" />
           </div>
-
-          {/* Logistics Hero Visual Badge */}
-          <div className="w-full max-w-sm bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <span className="text-xs uppercase tracking-wider text-blue-200 font-bold">Kemitraan Resmi</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Aktif</span>
-            </div>
-            <div className="flex items-center gap-4 bg-white/5 p-4 rounded-2xl border border-white/10">
-              <img src="/anterin-logo-dummy.svg" alt="AnterIn" className="h-10 w-auto bg-white rounded-lg p-1" />
-              <div>
-                <h4 className="text-sm font-bold text-white">AnterIn Express</h4>
-                <p className="text-xs text-orange-200">SameDay & Reguler Logistics</p>
-              </div>
-            </div>
-            <div className="space-y-2 text-xs text-blue-100">
-              <div className="flex items-center gap-2">
-                <Zap className="w-4 h-4 text-amber-300" />
-                <span>Pickup otomatis oleh armada kurir</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-300" />
-                <span>Asuransi pengiriman & garansi barang tiba</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Category Grid Section */}
-      <section className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Kategori Pilihan</h2>
-            <p className="text-xs text-slate-500">Temukan barang yang kamu butuhkan berdasarkan kategori</p>
-          </div>
-          <Link to="/catalog" className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
-            Lihat Semua <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              to={`/catalog?category_id=${cat.id}`}
-              className="p-4 bg-white rounded-2xl border border-slate-200 hover:border-blue-300 hover:shadow-md transition-all group text-center flex flex-col items-center justify-center space-y-2"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors flex items-center justify-center font-bold text-base">
-                {cat.name.charAt(0)}
-              </div>
-              <span className="text-xs font-semibold text-slate-800 group-hover:text-blue-600 transition-colors line-clamp-1">
-                {cat.name}
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Featured Products Section */}
-      <section className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Produk Rekomendasi</h2>
-            <p className="text-xs text-slate-500">Pilihan produk terbaik dari toko-toko terpercaya</p>
-          </div>
-          <Link to="/catalog" className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
-            Semua Produk <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="bg-white rounded-2xl border border-slate-200 p-4 h-72 animate-pulse space-y-4">
-                <div className="w-full h-40 bg-slate-200 rounded-xl"></div>
-                <div className="h-4 bg-slate-200 rounded w-3/4"></div>
-                <div className="h-4 bg-slate-200 rounded w-1/2"></div>
+              <ProductCardSkeleton key={n} />
+            ))}
+          </div>
+        </section>
+      ) : error && products.length === 0 ? (
+        <section>
+          <EmptyState
+            icon={<AlertCircle className="w-7 h-7 text-rose-600" />}
+            title="Gagal Memuat Katalog"
+            description={error}
+            action={
+              <Button
+                variant="primary"
+                size="md"
+                onClick={loadData}
+                leftIcon={<RefreshCw className="w-4 h-4" />}
+              >
+                Coba Lagi
+              </Button>
+            }
+          />
+        </section>
+      ) : products.length === 0 ? (
+        <section>
+          <EmptyState
+            icon={<ShoppingBag className="w-7 h-7 text-brand-600" />}
+            title="Belum Ada Produk yang Ditampilkan"
+            description="Saat ini katalog belum memiliki produk aktif. Jelajahi halaman katalog atau buka toko untuk mulai menambahkan produk pertama Anda."
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  to="/catalog"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors"
+                >
+                  <span>Buka Katalog</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to="/seller/dashboard"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-ink-primary border border-slate-200 text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <span>Buka Toko Gratis</span>
+                </Link>
               </div>
-            ))}
-          </div>
-        ) : products.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-2xl border border-slate-200">
-            <ShoppingBag className="w-12 h-12 text-slate-300 mx-auto mb-2" />
-            <h3 className="text-sm font-bold text-slate-700">Belum Ada Produk</h3>
-            <p className="text-xs text-slate-400 mt-1">Produk rekomendasi akan segera tampil di sini.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6">
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
-      </section>
+            }
+          />
+        </section>
+      ) : (
+        <>
+          {/* Interactive Filter Bar + Featured Products */}
+          <section className="space-y-5">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-lg sm:text-xl font-extrabold text-ink-primary tracking-tight">
+                  Produk Pilihan &amp; Unggulan
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-secondary">
+                  Filter cepat berdasarkan kategori atau urutkan sesuai kebutuhanmu
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 self-start md:self-auto">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-ink-secondary">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-brand-600" />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    aria-label="Urutkan produk"
+                    className="bg-transparent font-semibold text-ink-primary focus:outline-none cursor-pointer"
+                  >
+                    <option value="default">Paling Relevan</option>
+                    <option value="price_asc">Harga Terendah</option>
+                    <option value="price_desc">Harga Tertinggi</option>
+                  </select>
+                </div>
+
+                <Link
+                  to="/catalog"
+                  className="text-xs sm:text-sm font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1 shrink-0 transition-colors"
+                >
+                  <span>Semua</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Category Quick Filter Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              <button
+                type="button"
+                onClick={() => setSelectedTab('all')}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all',
+                  selectedTab === 'all'
+                    ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                    : 'bg-white text-ink-secondary border-slate-200 hover:border-brand-300 hover:text-brand-700'
+                )}
+              >
+                Semua Produk
+              </button>
+
+              {categories.slice(0, 6).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedTab(String(cat.id))}
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all',
+                    selectedTab === String(cat.id)
+                      ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                      : 'bg-white text-ink-secondary border-slate-200 hover:border-brand-300 hover:text-brand-700'
+                  )}
+                >
+                  {cat.name}
+                </button>
+              ))}
+
+              {wishlistIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTab('wishlist')}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all',
+                    selectedTab === 'wishlist'
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                      : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                  )}
+                >
+                  <Heart className="w-3.5 h-3.5 fill-current" />
+                  <span>Wishlist ({wishlistIds.length})</span>
+                </button>
+              )}
+            </div>
+
+            {filteredProducts.length === 0 ? (
+              <EmptyState
+                icon={<ShoppingBag className="w-6 h-6 text-brand-600" />}
+                title="Tidak Ada Produk di Filter Ini"
+                description="Coba pilih tab kategori lain atau tampilkan semua produk."
+                action={
+                  <Button variant="outline" size="sm" onClick={() => setSelectedTab('all')}>
+                    Tampilkan Semua Produk
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+                {featuredProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Latest / Recommended Products */}
+          {latestProducts.length > 0 && (
+            <section className="space-y-5">
+              <div className="flex items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-ink-primary tracking-tight">
+                    Produk Terbaru &amp; Rekomendasi
+                  </h2>
+                  <p className="text-xs sm:text-sm text-ink-secondary">
+                    Temukan produk lain yang siap dikirim melalui AnterIn Express
+                  </p>
+                </div>
+                <Link
+                  to="/catalog"
+                  className="text-xs sm:text-sm font-semibold text-brand-600 hover:text-brand-700 inline-flex items-center gap-1 shrink-0 transition-colors"
+                >
+                  <span>Jelajahi Katalog</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+                {latestProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {/* 4. Marketplace Promo Banner & BeliIn + AnterIn Advantages */}
+      <MarketplaceFeaturesSection />
     </div>
   );
 };
