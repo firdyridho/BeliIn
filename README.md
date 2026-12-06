@@ -20,6 +20,8 @@ BeliIn/
     ├── PRD.md          # Product Requirements Document
     ├── ERD.md          # Entity Relationship Diagram & Schema Rules
     ├── API-CONTRACT.md # Spesifikasi API Contract & Envelope Format
+    ├── BACKEND-TASKS.md  # Task Board & History Komunikasi (untuk Backend)
+    ├── FRONTEND-TASKS.md # Task Board & History Komunikasi (untuk Frontend)
     └── beliin_postman_collection.json # Koleksi Postman API
 ```
 
@@ -74,3 +76,5 @@ Silakan baca dokumen arsitektur dan spesifikasi pada folder `docs/`:
 - [PRD.md](docs/PRD.md)
 - [ERD.md](docs/ERD.md)
 - [API-CONTRACT.md](docs/API-CONTRACT.md)
+- [BACKEND-TASKS.md](docs/BACKEND-TASKS.md)
+- [FRONTEND-TASKS.md](docs/FRONTEND-TASKS.md)
