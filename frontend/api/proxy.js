@@ -10,7 +10,12 @@ export default async function handler(req, res) {
     return res.status(500).json({ message: 'BACKEND_URL environment variable is not configured' });
   }
 
-  const targetUrl = new URL(req.url, backendUrl).toString();
+  const incomingUrl = new URL(req.url, 'http://localhost');
+  const originalPath = incomingUrl.searchParams.get('__path') || incomingUrl.pathname;
+  incomingUrl.searchParams.delete('__path');
+
+  const targetUrl = new URL(originalPath, backendUrl);
+  targetUrl.search = incomingUrl.searchParams.toString();
 
   const headers = { ...req.headers };
   delete headers.host;
@@ -25,7 +30,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const upstream = await fetch(targetUrl, {
+    const upstream = await fetch(targetUrl.toString(), {
       method: req.method,
       headers,
       body,
