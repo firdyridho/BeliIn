@@ -32,6 +32,7 @@ jobs:
           script: |
             mkdir -p "${{ steps.env.outputs.dir }}"
             chown -R www:www "${{ steps.env.outputs.dir }}"
+            command -v rsync >/dev/null 2>&1 || (apt-get update -qq && apt-get install -y -qq rsync)
 
       - name: Sync only backend/ folder to VPS via rsync
         env:
