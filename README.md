@@ -27,10 +27,14 @@ BeliIn/
 
 ---
 
-## 🌿 Branching Strategy
+## 🌿 Branching Strategy & Aturan Git (Wajib)
 
 - **`main`**: Branch produksi utama (Production / Stable Release).
 - **`staging`**: Branch integrasi dan pre-production testing sebelum rilis ke `main`.
+- **Wajib `git pull` sebelum mulai ngoding**: Selalu tarik perubahan terbaru (`git pull origin <branch>`) sebelum mulai menulis kode atau mengerjakan task.
+- **Wajib `git pull` sebelum `git push`**: Selalu tarik perubahan terbaru (`git pull`) sebelum melakukan push agar terhindar dari konflik dan tidak menimpa pekerjaan tim lain.
+
+Lihat panduan lengkap kolaborasi tim di [AGENTS.md](AGENTS.md).
 
 ---
 

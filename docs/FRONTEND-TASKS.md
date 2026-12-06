@@ -7,7 +7,11 @@ Ketika tim **Backend** selesai membuat fitur/endpoint baru atau mengubah struktu
 
 ---
 
-## 📌 Cara Pakai
+## 📌 Cara Pakai & Aturan Git (Wajib)
+
+> **Aturan Wajib Git:**
+> - **Sebelum mulai ngoding / mengerjakan task:** Wajib `git pull` terlebih dahulu agar kode dan daftar task selalu versi terbaru.
+> - **Sebelum `git push`:** Wajib `git pull` lagi terlebih dahulu untuk sinkronisasi dengan commit rekan tim sebelum mengirim perubahan ke remote.
 
 1. **Menambah Task Baru (Backend → Frontend / Internal Frontend):**
    - Gunakan ID berurutan: `FE-001`, `FE-002`, `FE-003`, dst.

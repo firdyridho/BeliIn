@@ -7,7 +7,11 @@ Tim **Frontend** dapat menambahkan permintaan endpoint baru, penambahan field re
 
 ---
 
-## 📌 Cara Pakai
+## 📌 Cara Pakai & Aturan Git (Wajib)
+
+> **Aturan Wajib Git:**
+> - **Sebelum mulai ngoding / mengerjakan task:** Wajib `git pull` terlebih dahulu agar kode dan daftar task selalu versi terbaru.
+> - **Sebelum `git push`:** Wajib `git pull` lagi terlebih dahulu untuk sinkronisasi dengan commit rekan tim sebelum mengirim perubahan ke remote.
 
 1. **Menambah Task Baru (Frontend → Backend / Internal Backend):**
    - Gunakan ID berurutan: `BE-001`, `BE-002`, `BE-003`, dst.
