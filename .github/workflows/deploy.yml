@@ -1,0 +1,72 @@
+name: Deploy Backend to VPS
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+
+jobs:
+  deploy-backend:
+    name: Deploy Laravel Backend to VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set target environment
+        id: env
+        run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "dir=/www/wwwroot/beliin-prod" >> $GITHUB_OUTPUT
+          else
+            echo "dir=/www/wwwroot/beliin-staging" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Ensure target directory exists on VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          script: |
+            mkdir -p "${{ steps.env.outputs.dir }}"
+            chown -R www:www "${{ steps.env.outputs.dir }}"
+
+      - name: Sync only backend/ folder to VPS via rsync
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+          sshpass -e rsync -avz --delete \
+            -e "ssh -o StrictHostKeyChecking=no" \
+            --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='vendor/' \
+            --exclude='node_modules/' \
+            --exclude='bootstrap/cache/*.php' \
+            --exclude='.phpunit.result.cache' \
+            backend/ "${{ secrets.VPS_USERNAME }}@${{ secrets.VPS_HOST }}:${{ steps.env.outputs.dir }}/"
+
+      - name: Install dependencies, migrate, and optimize Laravel
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          script: |
+            set -e
+            cd "${{ steps.env.outputs.dir }}"
+            mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+            composer install --no-dev --optimize-autoloader --no-interaction
+            if [ -f .env ]; then
+              php artisan migrate --force
+              php artisan config:cache
+              php artisan route:cache
+              php artisan view:cache
+            else
+              echo "WARNING: .env not found in ${{ steps.env.outputs.dir }}. Please create .env and run migrate."
+            fi
+            chown -R www:www .
+            chmod -R 775 storage bootstrap/cache
+            /etc/init.d/php-fpm-85 reload || true
