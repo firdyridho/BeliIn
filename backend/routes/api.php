@@ -2,6 +2,7 @@
 
 use App\Modules\Auth\Http\Controllers\AddressController;
 use App\Modules\Auth\Http\Controllers\AuthController;
+use App\Modules\Catalog\Http\Controllers\MediaController;
 use App\Modules\Catalog\Http\Controllers\PublicCatalogController;
 use App\Modules\Catalog\Http\Controllers\SellerProductController;
 use App\Modules\Inventory\Http\Controllers\SellerInventoryController;
@@ -49,6 +50,9 @@ Route::get('/products/{slug}', [PublicCatalogController::class, 'productBySlug']
 Route::get('/stores/{slug}', [PublicCatalogController::class, 'storeBySlug']);
 Route::get('/stores/{slug}/products', [PublicCatalogController::class, 'storeProducts']);
 
+// Public Media Serving
+Route::get('/media/{path}', [MediaController::class, 'show'])->where('path', '.*');
+
 // Public Shipping & Tracking Routes
 Route::get('/shipping/rates', [ShippingRateController::class, 'calculate']);
 Route::get('/shipments/track/{trackingNumber}', [ShipmentController::class, 'track']);
@@ -90,6 +94,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/seller/store', [SellerStoreController::class, 'update']);
 
     // Seller Catalog Management
+    Route::post('/seller/media/upload', [MediaController::class, 'upload']);
     Route::apiResource('/seller/products', SellerProductController::class);
 
     // Seller Inventory Management

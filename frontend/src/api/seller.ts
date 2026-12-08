@@ -15,6 +15,7 @@ export interface CreateSellerProductPayload {
   condition: 'new' | 'used';
   weight_gram: number;
   primary_image?: string;
+  images?: string[];
   variants: Array<{
     sku: string;
     variant_name: string;
@@ -32,6 +33,7 @@ export interface UpdateSellerProductPayload {
   status?: 'draft' | 'published' | 'archived';
   weight_gram?: number;
   primary_image?: string;
+  images?: string[];
 }
 
 export const sellerApi = {
@@ -90,6 +92,18 @@ export const sellerApi = {
 
   async adjustInventory(data: { variant_id: number; quantity_delta: number; reason: string }) {
     const res = await apiClient.post<ApiResponse<SellerInventoryItem>>('/seller/inventory/adjust', data);
+    return res.data;
+  },
+
+  async uploadImage(file: File, folder: 'products' | 'stores' = 'products') {
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('folder', folder);
+
+    const res = await apiClient.post<ApiResponse<{ path: string; url: string }>>(
+      '/seller/media/upload',
+      formData
+    );
     return res.data;
   },
 };

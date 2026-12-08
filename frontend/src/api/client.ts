@@ -19,6 +19,10 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
+    if (config.data instanceof FormData && config.headers) {
+      delete config.headers['Content-Type'];
+    }
+
     // Auto-generate idempotency key for state-modifying requests if not provided
     if (['post', 'put', 'patch'].includes(config.method?.toLowerCase() || '') && !config.headers['Idempotency-Key']) {
       if (config.url?.includes('/checkout') || config.url?.includes('/payments')) {

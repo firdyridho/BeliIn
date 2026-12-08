@@ -34,6 +34,7 @@ import {
   Category,
 } from '../types';
 import { formatRupiah } from '../utils/formatters';
+import { resolveMediaUrl } from '../utils/media';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { SellerProductModal } from '../components/seller/SellerProductModal';
 import { SellerStockModal } from '../components/seller/SellerStockModal';
@@ -828,7 +829,7 @@ export const SellerDashboardPage: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {products.map((prod: any) => {
-                    const img = prod.primary_image || prod.images?.[0]?.file_path;
+                    const img = resolveMediaUrl(prod.primary_image || prod.images?.[0]?.file_path);
                     const price = prod.min_price || prod.base_price || 0;
                     const totalStock = prod.total_stock ?? 0;
                     const statusBadge = prod.status || 'published';

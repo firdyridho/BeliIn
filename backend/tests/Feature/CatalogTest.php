@@ -9,6 +9,8 @@ use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\Store;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CatalogTest extends TestCase
@@ -148,5 +150,33 @@ class CatalogTest extends TestCase
             'sku' => 'BK-LRV-001',
             'price_amount' => 150000,
         ]);
+    }
+
+    public function test_verified_seller_can_upload_and_serve_product_image(): void
+    {
+        Storage::fake('public');
+
+        $sellerUser = User::factory()->create();
+        $seller = Seller::create(['user_id' => $sellerUser->id, 'status' => 'verified']);
+        Store::create(['seller_id' => $seller->id, 'name' => 'Toko Foto', 'slug' => 'toko-foto', 'status' => 'active']);
+
+        $file = UploadedFile::fake()->image('produk.jpg', 400, 400);
+
+        $uploadResponse = $this->actingAs($sellerUser, 'sanctum')
+            ->post('/api/v1/seller/media/upload', [
+                'image' => $file,
+                'folder' => 'products',
+            ]);
+
+        $uploadResponse->assertStatus(201)
+            ->assertJsonPath('success', true);
+
+        $path = $uploadResponse->json('data.path');
+        $url = $uploadResponse->json('data.url');
+
+        Storage::disk('public')->assertExists($path);
+
+        $serveResponse = $this->get($url);
+        $serveResponse->assertStatus(200);
     }
 }

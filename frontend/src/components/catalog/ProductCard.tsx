@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Store, ShoppingBag, Heart, Eye, ArrowUpRight, Truck } from 'lucide-react';
 import { Product } from '../../types';
 import { formatRupiah } from '../../utils/formatters';
+import { resolveMediaUrl } from '../../utils/media';
 import { useWishlist } from '../../utils/wishlist';
 import { useToast, cn } from '../ui';
 import { QuickViewModal } from './QuickViewModal';
@@ -14,11 +15,12 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'grid' }) => {
   const p = product as any;
-  const primaryImage =
+  const primaryImage = resolveMediaUrl(
     p.primary_image ||
-    p.images?.find((img: any) => img.is_primary)?.image_url ||
-    p.images?.[0]?.file_path ||
-    p.images?.[0]?.image_url;
+      p.images?.find((img: any) => img.is_primary)?.image_url ||
+      p.images?.[0]?.file_path ||
+      p.images?.[0]?.image_url
+  );
   const displayPrice = product.min_price || product.base_price || p.min_price_amount || 0;
   const maxPrice = product.max_price || 0;
   const storeName = product.store?.name || p.store_name || 'BeliIn Merchant';

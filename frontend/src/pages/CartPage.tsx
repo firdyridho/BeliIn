@@ -15,6 +15,7 @@ import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { CartItem } from '../types';
 import { formatRupiah } from '../utils/formatters';
+import { resolveMediaUrl } from '../utils/media';
 import { Button, ConfirmDialog, EmptyState, Skeleton, useToast } from '../components/ui';
 
 export const CartPage: React.FC = () => {
@@ -187,10 +188,11 @@ export const CartPage: React.FC = () => {
                       0;
                     const stock = item.variant?.stock || 20;
                     const isUpdating = updatingId === item.id;
-                    const primaryImg =
+                    const primaryImg = resolveMediaUrl(
                       (item as any).image_url ||
-                      (item as any).product?.images?.[0]?.file_path ||
-                      item.product?.images?.[0]?.image_url;
+                        (item as any).product?.images?.[0]?.file_path ||
+                        item.product?.images?.[0]?.image_url
+                    );
                     const pName = (item as any).product_name || item.product?.name;
                     const vName = (item as any).variant_name || item.variant?.name || 'Standard';
                     const pSlug = (item as any).product_slug || item.product?.slug || item.product_id;

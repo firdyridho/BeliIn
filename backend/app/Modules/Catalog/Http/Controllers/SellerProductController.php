@@ -126,18 +126,25 @@ class SellerProductController extends Controller
         $validated = $request->validated();
 
         DB::transaction(function () use ($product, $validated) {
+            $hasImagesPayload = array_key_exists('images', $validated) || array_key_exists('primary_image', $validated);
             $primaryImage = $validated['primary_image'] ?? null;
-            unset($validated['primary_image']);
+            $imagesInput = $validated['images'] ?? [];
+            unset($validated['primary_image'], $validated['images']);
 
             $product->update($validated);
 
-            if ($primaryImage !== null) {
+            if ($hasImagesPayload) {
+                $imageUrls = array_values(array_filter(array_unique(array_merge(
+                    ! empty($primaryImage) ? [$primaryImage] : [],
+                    $imagesInput
+                ))));
+
                 $product->images()->delete();
-                if ($primaryImage !== '') {
+                foreach ($imageUrls as $index => $url) {
                     ProductImage::create([
                         'product_id' => $product->id,
-                        'file_path' => $primaryImage,
-                        'sort_order' => 0,
+                        'file_path' => $url,
+                        'sort_order' => $index,
                         'alt_text' => $product->name,
                     ]);
                 }

@@ -16,6 +16,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useCartStore } from '../../store/cartStore';
 import { Product } from '../../types';
 import { formatRupiah } from '../../utils/formatters';
+import { resolveMediaUrl } from '../../utils/media';
 import { useWishlist } from '../../utils/wishlist';
 import { Modal, Button, Skeleton, useToast, cn } from '../ui';
 
@@ -51,11 +52,12 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen,
     setDetail(product);
 
     const pAny = product as any;
-    const fallbackImg =
+    const fallbackImg = resolveMediaUrl(
       pAny.primary_image ||
-      pAny.images?.[0]?.file_path ||
-      pAny.images?.[0]?.image_url ||
-      null;
+        pAny.images?.[0]?.file_path ||
+        pAny.images?.[0]?.image_url ||
+        null
+    ) || null;
     setActiveImage(fallbackImg);
 
     catalogApi
@@ -65,10 +67,12 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen,
         const full = res.data as any;
         setDetail(full);
         const firstImg =
-          full.primary_image ||
-          full.images?.[0]?.file_path ||
-          full.images?.[0]?.image_url ||
-          fallbackImg;
+          resolveMediaUrl(
+            full.primary_image ||
+              full.images?.[0]?.file_path ||
+              full.images?.[0]?.image_url ||
+              null
+          ) || fallbackImg;
         setActiveImage(firstImg);
 
         if (full.variants && full.variants.length > 0) {
@@ -98,7 +102,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen,
   const images: { id?: number; url: string }[] = (p.images || [])
     .map((img: any) => ({
       id: img.id,
-      url: img.file_path || img.image_url,
+      url: resolveMediaUrl(img.file_path || img.image_url) || '',
     }))
     .filter((img: { url?: string }) => !!img.url);
 

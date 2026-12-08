@@ -21,6 +21,7 @@ import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { Product, ProductVariant, ShippingServiceOption } from '../types';
 import { formatRupiah } from '../utils/formatters';
+import { resolveMediaUrl } from '../utils/media';
 import { useWishlist } from '../utils/wishlist';
 import { Button, Modal, Skeleton, useToast, cn } from '../components/ui';
 
@@ -64,10 +65,12 @@ export const ProductDetailPage: React.FC = () => {
         setProduct(prod);
 
         const firstImg =
-          prod?.primary_image ||
-          prod?.images?.[0]?.file_path ||
-          prod?.images?.[0]?.image_url ||
-          null;
+          resolveMediaUrl(
+            prod?.primary_image ||
+              prod?.images?.[0]?.file_path ||
+              prod?.images?.[0]?.image_url ||
+              null
+          ) || null;
         setActiveImage(firstImg);
 
         if (prod?.variants && prod.variants.length > 0) {
@@ -205,11 +208,11 @@ export const ProductDetailPage: React.FC = () => {
   const galleryImages: { id?: number; url: string }[] = (p.images || [])
     .map((img: any) => ({
       id: img.id,
-      url: img.file_path || img.image_url,
+      url: resolveMediaUrl(img.file_path || img.image_url) || '',
     }))
     .filter((img: { url?: string }) => !!img.url);
 
-  const mainImage = activeImage || galleryImages[0]?.url || p.primary_image;
+  const mainImage = activeImage || galleryImages[0]?.url || resolveMediaUrl(p.primary_image);
   const currentPrice = selectedVariant
     ? (selectedVariant as any).price_amount ?? selectedVariant.price ?? 0
     : p.base_price || p.min_price || 0;
