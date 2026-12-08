@@ -61,8 +61,8 @@ class SellerProductController extends Controller
                 'description' => $validated['description'] ?? null,
                 'condition' => $validated['condition'] ?? 'new',
                 'weight_gram' => $validated['weight_gram'],
-                'status' => 'published',
-                'published_at' => now(),
+                'status' => $validated['status'] ?? 'published',
+                'published_at' => ($validated['status'] ?? 'published') === 'published' ? now() : null,
             ]);
 
             foreach ($validated['variants'] as $variantData) {

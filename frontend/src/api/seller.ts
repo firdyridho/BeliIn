@@ -1,5 +1,14 @@
 import { apiClient } from './client';
-import { ApiResponse, Store, Product, SellerApplication, SellerInventoryItem } from '../types';
+import {
+  ApiResponse,
+  Store,
+  Product,
+  SellerApplication,
+  SellerInventoryItem,
+  SellerFinanceResponse,
+  SellerPayoutAccount,
+  SellerPayout,
+} from '../types';
 
 export interface SellerApplicationPayload {
   store_name: string;
@@ -70,7 +79,7 @@ export const sellerApi = {
     return res.data;
   },
 
-  async createProduct(data: CreateSellerProductPayload) {
+  async createProduct(data: CreateSellerProductPayload & { status?: 'draft' | 'published' }) {
     const res = await apiClient.post<ApiResponse<Product>>('/seller/products', data);
     return res.data;
   },
@@ -104,6 +113,47 @@ export const sellerApi = {
       '/seller/media/upload',
       formData
     );
+    return res.data;
+  },
+
+  async getFinanceSummary() {
+    const res = await apiClient.get<ApiResponse<SellerFinanceResponse>>('/seller/finance/summary');
+    return res.data;
+  },
+
+  async getPayoutAccounts() {
+    const res = await apiClient.get<ApiResponse<SellerPayoutAccount[]>>('/seller/payout-accounts');
+    return res.data;
+  },
+
+  async addPayoutAccount(data: {
+    account_type: 'card' | 'bank';
+    provider_name: string;
+    holder_name: string;
+    account_number: string;
+    expiry_month?: string;
+    expiry_year?: string;
+    card_theme?: 'dark' | 'blue' | 'emerald' | 'amber';
+    is_default?: boolean;
+  }) {
+    const res = await apiClient.post<ApiResponse<SellerPayoutAccount>>('/seller/payout-accounts', data);
+    return res.data;
+  },
+
+  async setDefaultPayoutAccount(id: number) {
+    const res = await apiClient.patch<ApiResponse<SellerPayoutAccount>>(
+      `/seller/payout-accounts/${id}/default`
+    );
+    return res.data;
+  },
+
+  async deletePayoutAccount(id: number) {
+    const res = await apiClient.delete<ApiResponse<null>>(`/seller/payout-accounts/${id}`);
+    return res.data;
+  },
+
+  async requestPayout(data: { payout_account_id: number; amount: number; notes?: string }) {
+    const res = await apiClient.post<ApiResponse<SellerPayout>>('/seller/payouts', data);
     return res.data;
   },
 };

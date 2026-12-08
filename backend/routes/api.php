@@ -13,6 +13,7 @@ use App\Modules\Payment\Http\Controllers\PaymentController;
 use App\Modules\Payment\Http\Controllers\PaymentWebhookController;
 use App\Modules\Seller\Http\Controllers\AdminSellerReviewController;
 use App\Modules\Seller\Http\Controllers\SellerApplicationController;
+use App\Modules\Seller\Http\Controllers\SellerFinanceController;
 use App\Modules\Seller\Http\Controllers\SellerStoreController;
 use App\Modules\Shipping\Http\Controllers\ShipmentController;
 use App\Modules\Shipping\Http\Controllers\ShippingRateController;
@@ -107,6 +108,14 @@ Route::middleware('auth:sanctum')->group(function () {
     // Seller Orders Management
     Route::get('/seller/orders', [OrderController::class, 'sellerOrders']);
     Route::put('/seller/orders/{id}/status', [OrderController::class, 'updateSellerOrderStatus']);
+
+    // Seller Finance, Profit & Payout Cards
+    Route::get('/seller/finance/summary', [SellerFinanceController::class, 'summary']);
+    Route::get('/seller/payout-accounts', [SellerFinanceController::class, 'payoutAccounts']);
+    Route::post('/seller/payout-accounts', [SellerFinanceController::class, 'storePayoutAccount']);
+    Route::patch('/seller/payout-accounts/{id}/default', [SellerFinanceController::class, 'setDefaultPayoutAccount']);
+    Route::delete('/seller/payout-accounts/{id}', [SellerFinanceController::class, 'destroyPayoutAccount']);
+    Route::post('/seller/payouts', [SellerFinanceController::class, 'requestPayout']);
 });
 
 // Admin Review Routes

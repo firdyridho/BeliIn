@@ -42,6 +42,16 @@ class Seller extends Model
         return $this->hasMany(SellerVerification::class);
     }
 
+    public function payoutAccounts(): HasMany
+    {
+        return $this->hasMany(SellerPayoutAccount::class);
+    }
+
+    public function payouts(): HasMany
+    {
+        return $this->hasMany(SellerPayout::class);
+    }
+
     public function isVerified(): bool
     {
         return $this->status === 'verified';

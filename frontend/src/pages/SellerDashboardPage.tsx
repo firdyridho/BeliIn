@@ -13,13 +13,16 @@ import {
   Pencil,
   Trash2,
   Boxes,
-  Settings,
   AlertTriangle,
   BarChart3,
   ArrowRight,
   FileText,
   XCircle,
   TrendingUp,
+  Eye,
+  LayoutGrid,
+  List as ListIcon,
+  CreditCard,
 } from 'lucide-react';
 import { sellerApi } from '../api/seller';
 import { ordersApi } from '../api/orders';
@@ -32,20 +35,43 @@ import {
   SellerApplication,
   SellerInventoryItem,
   Category,
+  SellerFinanceResponse,
 } from '../types';
-import { formatRupiah } from '../utils/formatters';
+import { formatRupiah, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { StatusBadge } from '../components/common/StatusBadge';
-import { SellerProductModal } from '../components/seller/SellerProductModal';
+import { SellerLayout, SellerSection } from '../components/seller/SellerLayout';
+import { SellerProductEditor } from '../components/seller/SellerProductEditor';
 import { SellerStockModal } from '../components/seller/SellerStockModal';
+import { SellerCardsSection } from '../components/seller/SellerCardsSection';
+import { SellerFinanceSection } from '../components/seller/SellerFinanceSection';
 import { Button, ConfirmDialog, EmptyState, Skeleton, useToast, cn } from '../components/ui';
 
-type DashboardTab = 'orders' | 'products' | 'inventory' | 'settings';
+const EMPTY_FINANCE: SellerFinanceResponse = {
+  summary: {
+    gross_revenue: 0,
+    platform_commission: 0,
+    commission_rate: 0.05,
+    net_profit: 0,
+    settled_net_profit: 0,
+    pending_balance: 0,
+    total_withdrawn: 0,
+    available_balance: 0,
+    has_payout_account: false,
+  },
+  monthly_series: [],
+  payout_accounts: [],
+  payouts: [],
+  recent_transactions: [],
+};
 
 export const SellerDashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user, logout } = useAuthStore();
   const toast = useToast();
+
+  const [activeSection, setActiveSection] = useState<SellerSection>('overview');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [store, setStore] = useState<StoreType | null>(null);
   const [application, setApplication] = useState<SellerApplication | null>(null);
@@ -53,13 +79,15 @@ export const SellerDashboardPage: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [inventory, setInventory] = useState<SellerInventoryItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [finance, setFinance] = useState<SellerFinanceResponse>(EMPTY_FINANCE);
 
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<DashboardTab>('orders');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('all');
+  const [productStatusFilter, setProductStatusFilter] = useState<string>('all');
+  const [productViewMode, setProductViewMode] = useState<'table' | 'grid'>('table');
 
-  // Seller Application Form (for new sellers)
+  // Seller Application Form
   const [appStoreName, setAppStoreName] = useState('');
   const [appStoreDesc, setAppStoreDesc] = useState('');
   const [appDocType, setAppDocType] = useState<'ktp' | 'npwp' | 'nib'>('ktp');
@@ -71,8 +99,8 @@ export const SellerDashboardPage: React.FC = () => {
   const [editStoreDesc, setEditStoreDesc] = useState('');
   const [savingStore, setSavingStore] = useState(false);
 
-  // Product & Stock Modals
-  const [productModalOpen, setProductModalOpen] = useState(false);
+  // Product Editor & Modals
+  const [isProductEditorOpen, setIsProductEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<any | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
@@ -103,19 +131,24 @@ export const SellerDashboardPage: React.FC = () => {
       }
 
       if (storeData && appData?.status !== 'pending' && appData?.status !== 'rejected') {
-        const [ordersRes, productsRes, invRes] = await Promise.allSettled([
+        const [ordersRes, productsRes, invRes, finRes] = await Promise.allSettled([
           ordersApi.getSellerOrders(),
           sellerApi.getMyProducts(),
           sellerApi.getInventory(),
+          sellerApi.getFinanceSummary(),
         ]);
 
         setOrders(ordersRes.status === 'fulfilled' ? ordersRes.value.data || [] : []);
         setProducts(productsRes.status === 'fulfilled' ? productsRes.value.data || [] : []);
         setInventory(invRes.status === 'fulfilled' ? invRes.value.data || [] : []);
+        setFinance(
+          finRes.status === 'fulfilled' && finRes.value.data ? finRes.value.data : EMPTY_FINANCE
+        );
       } else {
         setOrders([]);
         setProducts([]);
         setInventory([]);
+        setFinance(EMPTY_FINANCE);
       }
     } finally {
       setLoading(false);
@@ -202,7 +235,8 @@ export const SellerDashboardPage: React.FC = () => {
 
   const handleOpenCreateProduct = () => {
     setEditingProduct(null);
-    setProductModalOpen(true);
+    setActiveSection('products');
+    setIsProductEditorOpen(true);
   };
 
   const handleOpenEditProduct = async (prod: any) => {
@@ -214,11 +248,11 @@ export const SellerDashboardPage: React.FC = () => {
         category_id: detail.data?.category?.id || prod.category_id,
         primary_image: detail.data?.images?.[0]?.file_path || prod.primary_image || '',
       });
-      setProductModalOpen(true);
     } catch {
       setEditingProduct(prod);
-      setProductModalOpen(true);
     }
+    setActiveSection('products');
+    setIsProductEditorOpen(true);
   };
 
   const handleConfirmDeleteProduct = async () => {
@@ -236,14 +270,25 @@ export const SellerDashboardPage: React.FC = () => {
     }
   };
 
+  const handleSelectSection = (section: SellerSection) => {
+    setActiveSection(section);
+    if (section !== 'products') {
+      setIsProductEditorOpen(false);
+      setEditingProduct(null);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
   const kpis = useMemo(() => {
-    const validOrders = orders.filter((o) => o.status !== 'cancelled');
     const needPacking = orders.filter(
       (o) => o.status === 'accepted' || o.status === 'processing'
     ).length;
-    const shipped = orders.filter((o) => o.status === 'shipped').length;
-    const delivered = orders.filter((o) => o.status === 'delivered').length;
-    const revenue = validOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+    const shipped = orders.filter((o) => o.status === 'shipped' || o.status === 'ready_to_ship').length;
+    const delivered = orders.filter((o) => o.status === 'delivered' || o.status === 'completed').length;
     const totalSoldQty = inventory.reduce((sum, item) => sum + (item.sold_quantity || 0), 0);
     const lowStockCount = inventory.filter(
       (item) => item.available_quantity <= item.low_stock_threshold
@@ -254,7 +299,6 @@ export const SellerDashboardPage: React.FC = () => {
       needPacking,
       shipped,
       delivered,
-      revenue,
       totalSoldQty,
       lowStockCount,
     };
@@ -275,89 +319,80 @@ export const SellerDashboardPage: React.FC = () => {
       });
     return Array.from(map.values())
       .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 4);
+      .slice(0, 5);
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
-    if (orderStatusFilter === 'all') return orders;
-    return orders.filter((o) => o.status === orderStatusFilter);
-  }, [orders, orderStatusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      const matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+      const matchSearch =
+        !q ||
+        o.seller_order_number.toLowerCase().includes(q) ||
+        o.shipment?.tracking_number?.toLowerCase().includes(q) ||
+        o.items?.some((it: any) => (it.name || it.product_name || '').toLowerCase().includes(q));
+      return matchStatus && matchSearch;
+    });
+  }, [orders, orderStatusFilter, searchQuery]);
 
-  if (loading) {
-    return (
-      <div className="max-w-6xl mx-auto py-8 space-y-6">
-        <Skeleton className="h-28 w-full rounded-3xl" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((n) => (
-            <Skeleton key={n} className="h-24 rounded-2xl" />
-          ))}
-        </div>
-        <Skeleton className="h-64 w-full rounded-3xl" />
-      </div>
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return products.filter((prod: any) => {
+      const statusVal = prod.status || 'published';
+      const matchStatus = productStatusFilter === 'all' || statusVal === productStatusFilter;
+      const matchSearch =
+        !q ||
+        (prod.name || '').toLowerCase().includes(q) ||
+        (prod.category_name || '').toLowerCase().includes(q) ||
+        (prod.variants || []).some((v: any) => (v.sku || '').toLowerCase().includes(q));
+      return matchStatus && matchSearch;
+    });
+  }, [products, productStatusFilter, searchQuery]);
+
+  const filteredInventory = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return inventory;
+    return inventory.filter(
+      (inv) =>
+        (inv.product_name || '').toLowerCase().includes(q) ||
+        (inv.variant_name || '').toLowerCase().includes(q) ||
+        (inv.sku || '').toLowerCase().includes(q)
     );
-  }
+  }, [inventory, searchQuery]);
 
   const isVerifiedSeller = !!store && (!application || application.status === 'verified');
+  const maxChartVal = Math.max(
+    1,
+    ...finance.monthly_series.map((m) => Math.max(m.gross_revenue, m.net_profit))
+  );
 
   return (
-    <div className="max-w-6xl mx-auto py-4 sm:py-6 space-y-6 pb-20">
-      {/* Top Banner */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-            <Store className="w-7 h-7" />
+    <SellerLayout
+      activeSection={activeSection}
+      onSelectSection={handleSelectSection}
+      store={store}
+      user={user}
+      isVerifiedSeller={isVerifiedSeller}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      pendingOrdersCount={kpis.needPacking}
+      lowStockCount={kpis.lowStockCount}
+      hasPayoutAccount={finance.summary.has_payout_account}
+      onQuickAddProduct={handleOpenCreateProduct}
+      onLogout={handleLogout}
+    >
+      {loading ? (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((n) => (
+              <Skeleton key={n} className="h-28 rounded-2xl" />
+            ))}
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-extrabold text-ink-primary">
-                {store ? store.name : 'Seller Centre BeliIn'}
-              </h1>
-              {store && (
-                <span
-                  className={cn(
-                    'px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
-                    isVerifiedSeller
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-amber-50 text-amber-700 border-amber-200'
-                  )}
-                >
-                  {isVerifiedSeller ? 'TERVERIFIKASI' : (application?.status || store.status).toUpperCase()}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-ink-secondary mt-0.5">
-              {isVerifiedSeller
-                ? 'Kelola penjualan, katalog produk, stok varian, dan pengiriman AnterIn Express.'
-                : 'Ajukan pembukaan toko Anda dan mulai menjangkau pembeli di seluruh Indonesia.'}
-            </p>
-          </div>
+          <Skeleton className="h-72 w-full rounded-2xl" />
         </div>
-
-        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-          {isVerifiedSeller && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleOpenCreateProduct}
-              leftIcon={<Plus className="w-4 h-4" />}
-            >
-              Tambah Produk
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadDashboardData}
-            leftIcon={<RefreshCw className="w-4 h-4" />}
-          >
-            Refresh
-          </Button>
-        </div>
-      </div>
-
-      {/* Onboarding / Verification Gate */}
-      {!application && !store ? (
-        <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-card max-w-xl mx-auto space-y-6">
+      ) : !application && !store ? (
+        /* Onboarding Form */
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-card max-w-xl mx-auto space-y-6 mt-6">
           <div className="text-center space-y-1.5">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <Store className="w-6 h-6" />
@@ -379,7 +414,7 @@ export const SellerDashboardPage: React.FC = () => {
                 value={appStoreName}
                 onChange={(e) => setAppStoreName(e.target.value)}
                 placeholder="Contoh: Maju Jaya Elektronik"
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
 
@@ -391,7 +426,7 @@ export const SellerDashboardPage: React.FC = () => {
                 <select
                   value={appDocType}
                   onChange={(e) => setAppDocType(e.target.value as 'ktp' | 'npwp' | 'nib')}
-                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-600"
                 >
                   <option value="ktp">KTP</option>
                   <option value="npwp">NPWP</option>
@@ -407,7 +442,7 @@ export const SellerDashboardPage: React.FC = () => {
                   value={appDocNumber}
                   onChange={(e) => setAppDocNumber(e.target.value)}
                   placeholder="Contoh: 3201234567890001"
-                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
             </div>
@@ -421,7 +456,7 @@ export const SellerDashboardPage: React.FC = () => {
                 value={appStoreDesc}
                 onChange={(e) => setAppStoreDesc(e.target.value)}
                 placeholder="Jelaskan produk unggulan dan layanan toko Anda..."
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
 
@@ -439,7 +474,7 @@ export const SellerDashboardPage: React.FC = () => {
           </form>
         </div>
       ) : application && application.status === 'pending' ? (
-        <div className="bg-white rounded-3xl border border-amber-200 p-8 shadow-card max-w-xl mx-auto text-center space-y-4">
+        <div className="bg-white rounded-3xl border border-amber-200 p-8 shadow-card max-w-xl mx-auto text-center space-y-4 mt-8">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
             <Clock className="w-7 h-7" />
           </div>
@@ -453,12 +488,17 @@ export const SellerDashboardPage: React.FC = () => {
               menambah produk dan menerima pesanan.
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={loadDashboardData} leftIcon={<RefreshCw className="w-4 h-4" />}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadDashboardData}
+            leftIcon={<RefreshCw className="w-4 h-4" />}
+          >
             Cek Status Verifikasi
           </Button>
         </div>
       ) : application && application.status === 'rejected' ? (
-        <div className="bg-white rounded-3xl border border-rose-200 p-8 shadow-card max-w-xl mx-auto text-center space-y-4">
+        <div className="bg-white rounded-3xl border border-rose-200 p-8 shadow-card max-w-xl mx-auto text-center space-y-4 mt-8">
           <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
             <XCircle className="w-7 h-7" />
           </div>
@@ -471,188 +511,583 @@ export const SellerDashboardPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Sales Dashboard KPIs */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-card space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink-secondary">Total Penjualan</span>
-                <Wallet className="w-4 h-4 text-emerald-600" />
-              </div>
-              <p className="text-lg sm:text-xl font-black text-emerald-700 truncate">
-                {formatRupiah(kpis.revenue)}
-              </p>
-              <p className="text-[11px] text-ink-secondary">
-                {kpis.totalSoldQty} unit terjual
-              </p>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-card space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink-secondary">Total Pesanan</span>
-                <Package className="w-4 h-4 text-brand-600" />
-              </div>
-              <p className="text-2xl font-black text-ink-primary">{kpis.totalOrders}</p>
-              <p className="text-[11px] text-ink-secondary">
-                {kpis.delivered} pesanan selesai
-              </p>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-card space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink-secondary">Perlu Diproses</span>
-                <Clock className="w-4 h-4 text-amber-500" />
-              </div>
-              <p className="text-2xl font-black text-amber-600">{kpis.needPacking}</p>
-              <p className="text-[11px] text-ink-secondary">
-                {kpis.shipped} dalam pengiriman
-              </p>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-card space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink-secondary">Katalog &amp; Stok</span>
-                <Boxes className="w-4 h-4 text-brand-600" />
-              </div>
-              <p className="text-2xl font-black text-ink-primary">{products.length}</p>
-              <p
-                className={cn(
-                  'text-[11px] font-semibold',
-                  kpis.lowStockCount > 0 ? 'text-rose-600' : 'text-emerald-600'
-                )}
-              >
-                {kpis.lowStockCount > 0
-                  ? `${kpis.lowStockCount} varian stok menipis`
-                  : 'Semua stok aman'}
-              </p>
-            </div>
-          </div>
-
-          {/* Mini Sales Breakdown & Top Products */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-card space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-ink-primary inline-flex items-center gap-1.5">
-                  <BarChart3 className="w-4 h-4 text-brand-600" />
-                  Ringkasan Alur Pesanan
-                </h3>
-              </div>
-              <div className="space-y-2 text-xs">
-                {[
-                  {
-                    label: 'Diterima / Dikemas',
-                    count: kpis.needPacking,
-                    barClass: 'bg-amber-500',
-                  },
-                  {
-                    label: 'Dikirim AnterIn',
-                    count: kpis.shipped,
-                    barClass: 'bg-anterin-500',
-                  },
-                  {
-                    label: 'Selesai Diterima',
-                    count: kpis.delivered,
-                    barClass: 'bg-emerald-500',
-                  },
-                ].map((row) => {
-                  const pct =
-                    kpis.totalOrders > 0 ? Math.round((row.count / kpis.totalOrders) * 100) : 0;
-                  return (
-                    <div key={row.label} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-ink-secondary">{row.label}</span>
-                        <span className="font-bold text-ink-primary">
-                          {row.count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                        <div
-                          className={cn('h-full rounded-full transition-all', row.barClass)}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+          {/* ================= OVERVIEW SECTION ================= */}
+          {activeSection === 'overview' && (
+            <div className="space-y-6">
+              {/* Alert if Seller hasn't added a Payout Card yet */}
+              {!finance.summary.has_payout_account && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 sm:px-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                      <CreditCard className="w-4 h-4" />
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-card space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-ink-primary inline-flex items-center gap-1.5">
-                  <TrendingUp className="w-4 h-4 text-emerald-600" />
-                  Performa Produk Terlaris
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('products')}
-                  className="text-[11px] font-bold text-brand-600 hover:underline inline-flex items-center gap-1"
-                >
-                  Kelola Produk <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
-              {topProducts.length === 0 ? (
-                <p className="text-xs text-ink-secondary py-4">
-                  Belum ada data penjualan produk. Tambahkan produk atau tunggu pesanan pertama Anda.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {topProducts.map((tp) => (
-                    <div
-                      key={tp.name}
-                      className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-ink-primary truncate">{tp.name}</p>
-                        <p className="text-[11px] text-ink-secondary">{tp.qty} item dipesan</p>
-                      </div>
-                      <span className="text-xs font-extrabold text-emerald-700 shrink-0">
-                        {formatRupiah(tp.revenue)}
-                      </span>
+                    <div>
+                      <p className="text-xs font-bold text-amber-950">
+                        Lengkapi Kartu atau Rekening Penarikan Anda
+                      </p>
+                      <p className="text-[11px] text-amber-800">
+                        Tambahkan kartu debit/rekening bank terlebih dahulu agar keuntungan penjualan
+                        dapat dicairkan.
+                      </p>
                     </div>
-                  ))}
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleSelectSection('cards')}
+                    className="shrink-0"
+                  >
+                    Tambah Kartu Sekarang
+                  </Button>
                 </div>
               )}
+
+              {/* 4 KPI Cards (Finexy + SalesSync style) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#2563EB] text-white p-5 shadow-soft space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-blue-100">Keuntungan Bersih</span>
+                    <TrendingUp className="w-4 h-4 text-blue-100" />
+                  </div>
+                  <p className="text-2xl font-black tracking-tight">
+                    {formatRupiah(finance.summary.net_profit)}
+                  </p>
+                  <p className="text-[11px] text-blue-100">
+                    Setelah komisi {Math.round(finance.summary.commission_rate * 100)}% •{' '}
+                    {kpis.totalSoldQty} unit terjual
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-ink-secondary">Total Penjualan</span>
+                    <Wallet className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <p className="text-2xl font-black text-ink-primary">
+                    {formatRupiah(finance.summary.gross_revenue)}
+                  </p>
+                  <p className="text-[11px] text-ink-secondary">
+                    Komisi platform: {formatRupiah(finance.summary.platform_commission)}
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-ink-secondary">Saldo Siap Tarik</span>
+                    <CreditCard className="w-4 h-4 text-brand-600" />
+                  </div>
+                  <p className="text-2xl font-black text-emerald-700">
+                    {formatRupiah(finance.summary.available_balance)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSection('finance')}
+                    className="text-[11px] font-bold text-brand-600 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Kelola Penarikan</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-ink-secondary">Pesanan &amp; Produk</span>
+                    <Package className="w-4 h-4 text-amber-500" />
+                  </div>
+                  <p className="text-2xl font-black text-ink-primary">{kpis.totalOrders}</p>
+                  <p className="text-[11px] text-ink-secondary">
+                    <strong className="text-amber-600">{kpis.needPacking}</strong> perlu diproses •{' '}
+                    {products.length} produk
+                  </p>
+                </div>
+              </div>
+
+              {/* Middle Grid: Revenue/Profit Chart + My Cards */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-ink-primary">
+                        Tren Pendapatan &amp; Keuntungan
+                      </h3>
+                      <p className="text-xs text-ink-secondary">Performa 6 bulan terakhir</p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1.5 text-slate-600">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-slate-800" />
+                        Omzet
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-brand-700">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-brand-600" />
+                        Profit Bersih
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-6 gap-2 sm:gap-4 pt-3 h-48 items-end border-b border-slate-100 pb-3">
+                    {finance.monthly_series.map((item) => {
+                      const gH = Math.max(6, Math.round((item.gross_revenue / maxChartVal) * 100));
+                      const nH = Math.max(4, Math.round((item.net_profit / maxChartVal) * 100));
+                      return (
+                        <div
+                          key={item.month}
+                          className="flex flex-col items-center h-full justify-end gap-2"
+                        >
+                          <div className="w-full flex items-end justify-center gap-1 h-32">
+                            <div
+                              title={`Omzet ${item.month}: ${formatRupiah(item.gross_revenue)}`}
+                              className="w-3 sm:w-4 rounded-t-md bg-slate-800"
+                              style={{ height: `${item.gross_revenue > 0 ? gH : 6}%` }}
+                            />
+                            <div
+                              title={`Profit ${item.month}: ${formatRupiah(item.net_profit)}`}
+                              className="w-3 sm:w-4 rounded-t-md bg-brand-600"
+                              style={{ height: `${item.net_profit > 0 ? nH : 4}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-bold text-ink-secondary">
+                            {item.month}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card">
+                  <SellerCardsSection
+                    accounts={finance.payout_accounts}
+                    onRefresh={loadDashboardData}
+                    compact
+                    onManageAll={() => handleSelectSection('cards')}
+                  />
+                </div>
+              </div>
+
+              {/* Recent Activities / Orders Table */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h3 className="text-sm font-extrabold text-ink-primary">
+                    Aktivitas Pesanan Terbaru
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSection('orders')}
+                    className="text-xs font-bold text-brand-600 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Lihat Semua Pesanan</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {orders.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-ink-secondary">
+                    Belum ada pesanan masuk ke toko Anda.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-ink-secondary uppercase text-[10px] font-bold tracking-wider">
+                        <tr>
+                          <th className="px-4 py-3">Order ID</th>
+                          <th className="px-4 py-3">Item</th>
+                          <th className="px-4 py-3 text-right">Total</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Tanggal</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {orders.slice(0, 6).map((so) => (
+                          <tr key={so.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="px-4 py-3 font-mono font-bold text-ink-primary">
+                              {so.seller_order_number}
+                            </td>
+                            <td className="px-4 py-3 text-ink-primary">
+                              {so.items?.[0]?.name || so.items?.[0]?.product_name || 'Produk'}
+                              {(so.items?.length || 0) > 1 && (
+                                <span className="text-ink-secondary">
+                                  {' '}
+                                  +{(so.items?.length || 1) - 1} lainnya
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right font-extrabold text-brand-700">
+                              {formatRupiah(so.total_amount)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <StatusBadge type="seller_order" status={so.status} size="sm" />
+                            </td>
+                            <td className="px-4 py-3 text-[11px] text-ink-secondary whitespace-nowrap">
+                              {so.created_at ? formatDate(so.created_at) : '-'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Main Tabs */}
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto scrollbar-none">
-            {[
-              { key: 'orders', label: `Pesanan Masuk (${orders.length})`, icon: Package },
-              { key: 'products', label: `Produk Toko (${products.length})`, icon: ShoppingBag },
-              {
-                key: 'inventory',
-                label: `Kelola Stok (${inventory.length})`,
-                icon: Boxes,
-                alert: kpis.lowStockCount > 0,
-              },
-              { key: 'settings', label: 'Pengaturan Toko', icon: Settings },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveTab(tab.key as DashboardTab)}
-                  className={cn(
-                    'px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap inline-flex items-center gap-1.5',
-                    activeTab === tab.key
-                      ? 'bg-brand-600 text-white shadow-xs'
-                      : 'text-ink-secondary hover:bg-slate-100'
-                  )}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                  {tab.alert && activeTab !== tab.key && (
-                    <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {/* ================= ANALYTICS SECTION ================= */}
+          {activeSection === 'analytics' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-4">
+                  <h3 className="text-sm font-extrabold text-ink-primary inline-flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-brand-600" />
+                    Status Pemenuhan Pesanan
+                  </h3>
+                  <div className="space-y-3 text-xs">
+                    {[
+                      { label: 'Diterima / Sedang Dikemas', count: kpis.needPacking, bar: 'bg-amber-500' },
+                      { label: 'Dikirim via AnterIn', count: kpis.shipped, bar: 'bg-brand-600' },
+                      { label: 'Selesai Diterima Pembeli', count: kpis.delivered, bar: 'bg-emerald-500' },
+                    ].map((row) => {
+                      const pct =
+                        kpis.totalOrders > 0 ? Math.round((row.count / kpis.totalOrders) * 100) : 0;
+                      return (
+                        <div key={row.label} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-ink-secondary">{row.label}</span>
+                            <span className="font-bold text-ink-primary">
+                              {row.count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className={cn('h-full rounded-full', row.bar)}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
-          {/* TAB 1: ORDERS */}
-          {activeTab === 'orders' && (
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-4">
+                  <h3 className="text-sm font-extrabold text-ink-primary inline-flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-emerald-600" />
+                    Produk Terlaris Berdasarkan Omzet
+                  </h3>
+                  {topProducts.length === 0 ? (
+                    <p className="text-xs text-ink-secondary py-6">
+                      Belum ada data penjualan produk.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {topProducts.map((tp, idx) => (
+                        <div
+                          key={tp.name}
+                          className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-7 h-7 rounded-lg bg-brand-50 text-brand-700 text-xs font-extrabold flex items-center justify-center shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-ink-primary truncate">{tp.name}</p>
+                              <p className="text-[11px] text-ink-secondary">{tp.qty} unit terjual</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-extrabold text-emerald-700 shrink-0">
+                            {formatRupiah(tp.revenue)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= PRODUCTS SECTION ================= */}
+          {activeSection === 'products' &&
+            (isProductEditorOpen ? (
+              <SellerProductEditor
+                categories={categories}
+                editingProduct={editingProduct}
+                onCancel={() => {
+                  setIsProductEditorOpen(false);
+                  setEditingProduct(null);
+                }}
+                onSaved={loadDashboardData}
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-card flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { key: 'all', label: 'Semua' },
+                      { key: 'published', label: 'Published' },
+                      { key: 'draft', label: 'Draft' },
+                      { key: 'archived', label: 'Archived' },
+                    ].map((chip) => (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        onClick={() => setProductStatusFilter(chip.key)}
+                        className={cn(
+                          'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors',
+                          productStatusFilter === chip.key
+                            ? 'bg-brand-50 text-brand-700 border-brand-200'
+                            : 'bg-slate-50 text-ink-secondary border-slate-200 hover:bg-slate-100'
+                        )}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setProductViewMode('table')}
+                        aria-label="Tampilan tabel"
+                        className={cn(
+                          'p-1.5 rounded-lg transition-colors',
+                          productViewMode === 'table'
+                            ? 'bg-white text-brand-600 shadow-2xs'
+                            : 'text-slate-500'
+                        )}
+                      >
+                        <ListIcon className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProductViewMode('grid')}
+                        aria-label="Tampilan grid"
+                        className={cn(
+                          'p-1.5 rounded-lg transition-colors',
+                          productViewMode === 'grid'
+                            ? 'bg-white text-brand-600 shadow-2xs'
+                            : 'text-slate-500'
+                        )}
+                      >
+                        <LayoutGrid className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleOpenCreateProduct}
+                      leftIcon={<Plus className="w-4 h-4" />}
+                    >
+                      Tambah Produk
+                    </Button>
+                  </div>
+                </div>
+
+                {filteredProducts.length === 0 ? (
+                  <EmptyState
+                    icon={<ShoppingBag className="w-7 h-7 text-brand-600" />}
+                    title="Belum ada produk ditemukan"
+                    description="Tambahkan produk pertama Anda lengkap dengan foto dan varian stok."
+                    action={
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={handleOpenCreateProduct}
+                        leftIcon={<Plus className="w-4 h-4" />}
+                      >
+                        Tambah Produk Pertama
+                      </Button>
+                    }
+                  />
+                ) : productViewMode === 'table' ? (
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-ink-secondary uppercase text-[10px] font-bold tracking-wider">
+                          <tr>
+                            <th className="px-4 py-3">Produk</th>
+                            <th className="px-4 py-3">Kategori</th>
+                            <th className="px-4 py-3 text-right">Harga</th>
+                            <th className="px-4 py-3 text-right">Stok</th>
+                            <th className="px-4 py-3">Status</th>
+                            <th className="px-4 py-3 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredProducts.map((prod: any) => {
+                            const img = resolveMediaUrl(
+                              prod.primary_image || prod.images?.[0]?.file_path
+                            );
+                            const price = prod.min_price || prod.base_price || 0;
+                            const totalStock = prod.total_stock ?? 0;
+                            const statusVal = prod.status || 'published';
+
+                            return (
+                              <tr key={prod.id} className="hover:bg-slate-50/70 transition-colors">
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                                      {img ? (
+                                        <img
+                                          src={img}
+                                          alt={prod.name}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                          <ShoppingBag className="w-4 h-4" />
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-ink-primary line-clamp-1 max-w-xs">
+                                        {prod.name}
+                                      </p>
+                                      <p className="text-[11px] text-ink-secondary">
+                                        {prod.variants?.length || 1} Varian
+                                      </p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-ink-secondary">
+                                  {prod.category_name || '-'}
+                                </td>
+                                <td className="px-4 py-3 text-right font-extrabold text-ink-primary">
+                                  {formatRupiah(price)}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <span
+                                    className={cn(
+                                      'font-bold',
+                                      totalStock <= 0 ? 'text-rose-600' : 'text-ink-primary'
+                                    )}
+                                  >
+                                    {totalStock}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span
+                                    className={cn(
+                                      'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase',
+                                      statusVal === 'published'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : statusVal === 'draft'
+                                        ? 'bg-amber-50 text-amber-700'
+                                        : 'bg-slate-100 text-slate-600'
+                                    )}
+                                  >
+                                    {statusVal === 'published' ? 'Aktif' : statusVal}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <Link
+                                      to={`/products/${prod.slug || prod.id}`}
+                                      title="Lihat di toko"
+                                      className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      title="Edit produk"
+                                      onClick={() => handleOpenEditProduct(prod)}
+                                      className="p-1.5 rounded-lg border border-slate-200 text-brand-600 hover:bg-brand-50"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title="Hapus produk"
+                                      onClick={() => setDeletingProduct(prod)}
+                                      className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {filteredProducts.map((prod: any) => {
+                      const img = resolveMediaUrl(prod.primary_image || prod.images?.[0]?.file_path);
+                      const price = prod.min_price || prod.base_price || 0;
+                      const totalStock = prod.total_stock ?? 0;
+                      const statusVal = prod.status || 'published';
+
+                      return (
+                        <div
+                          key={prod.id}
+                          className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-card flex flex-col justify-between gap-4"
+                        >
+                          <div className="flex items-start gap-3.5">
+                            <div className="w-18 h-18 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                              {img ? (
+                                <img src={img} alt={prod.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                  <ShoppingBag className="w-5 h-5" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <span
+                                className={cn(
+                                  'inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase',
+                                  statusVal === 'published'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                )}
+                              >
+                                {statusVal === 'published' ? 'Aktif' : statusVal}
+                              </span>
+                              <h4 className="text-xs font-bold text-ink-primary line-clamp-2">
+                                {prod.name}
+                              </h4>
+                              <p className="text-sm font-extrabold text-brand-700">
+                                {formatRupiah(price)}
+                              </p>
+                              <p className="text-[11px] text-ink-secondary">
+                                Stok: <strong>{totalStock}</strong> • {prod.variants?.length || 1}{' '}
+                                Varian
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenEditProduct(prod)}
+                              leftIcon={<Pencil className="w-3.5 h-3.5" />}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={() => setDeletingProduct(prod)}
+                              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                            >
+                              Hapus
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+
+          {/* ================= ORDERS SECTION ================= */}
+          {activeSection === 'orders' && (
             <div className="space-y-4">
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                 {[
@@ -667,7 +1102,7 @@ export const SellerDashboardPage: React.FC = () => {
                     type="button"
                     onClick={() => setOrderStatusFilter(chip.key)}
                     className={cn(
-                      'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors',
+                      'px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors',
                       orderStatusFilter === chip.key
                         ? 'bg-brand-50 text-brand-700 border-brand-200'
                         : 'bg-white text-ink-secondary border-slate-200 hover:bg-slate-50'
@@ -793,151 +1228,10 @@ export const SellerDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 2: PRODUCTS */}
-          {activeTab === 'products' && (
+          {/* ================= INVENTORY SECTION ================= */}
+          {activeSection === 'inventory' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-ink-secondary">
-                  Tambah, ubah detail, atur status publikasi, atau hapus produk toko Anda.
-                </p>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleOpenCreateProduct}
-                  leftIcon={<Plus className="w-4 h-4" />}
-                >
-                  Tambah Produk Baru
-                </Button>
-              </div>
-
-              {products.length === 0 ? (
-                <EmptyState
-                  icon={<ShoppingBag className="w-7 h-7 text-brand-600" />}
-                  title="Belum ada produk di toko ini"
-                  description="Klik tombol Tambah Produk Baru untuk mulai menjual barang di BeliIn."
-                  action={
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={handleOpenCreateProduct}
-                      leftIcon={<Plus className="w-4 h-4" />}
-                    >
-                      Tambah Produk Pertama
-                    </Button>
-                  }
-                />
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {products.map((prod: any) => {
-                    const img = resolveMediaUrl(prod.primary_image || prod.images?.[0]?.file_path);
-                    const price = prod.min_price || prod.base_price || 0;
-                    const totalStock = prod.total_stock ?? 0;
-                    const statusBadge = prod.status || 'published';
-
-                    return (
-                      <div
-                        key={prod.id}
-                        className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-card hover:shadow-soft transition-all flex flex-col justify-between gap-4"
-                      >
-                        <div className="flex items-start gap-4">
-                          <Link
-                            to={`/products/${prod.slug || prod.id}`}
-                            className="w-20 h-20 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0"
-                          >
-                            {img ? (
-                              <img
-                                src={img}
-                                alt={prod.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-slate-400">
-                                <ShoppingBag className="w-6 h-6" />
-                              </div>
-                            )}
-                          </Link>
-
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <Link
-                                to={`/products/${prod.slug || prod.id}`}
-                                className="text-sm font-bold text-ink-primary hover:text-brand-600 line-clamp-2"
-                              >
-                                {prod.name}
-                              </Link>
-                              <span
-                                className={cn(
-                                  'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0',
-                                  statusBadge === 'published'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : statusBadge === 'draft'
-                                    ? 'bg-amber-50 text-amber-700'
-                                    : 'bg-slate-100 text-slate-600'
-                                )}
-                              >
-                                {statusBadge}
-                              </span>
-                            </div>
-
-                            <p className="text-sm font-extrabold text-brand-700">
-                              {formatRupiah(price)}
-                            </p>
-
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
-                              <span className="px-2 py-0.5 rounded-full bg-slate-100 font-semibold">
-                                {prod.category_name || 'Kategori'}
-                              </span>
-                              <span>•</span>
-                              <span
-                                className={cn(
-                                  'font-semibold',
-                                  totalStock <= 0 ? 'text-rose-600' : 'text-ink-primary'
-                                )}
-                              >
-                                Stok: {totalStock}
-                              </span>
-                              <span>•</span>
-                              <span>{prod.variants?.length || 1} Varian</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleOpenEditProduct(prod)}
-                            leftIcon={<Pencil className="w-3.5 h-3.5" />}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            onClick={() => setDeletingProduct(prod)}
-                            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                          >
-                            Hapus
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: INVENTORY / STOCK MANAGEMENT */}
-          {activeTab === 'inventory' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-ink-secondary">
-                  Pantau stok tersedia, stok yang sedang direservasi checkout, dan lakukan restock per varian.
-                </p>
-              </div>
-
-              {inventory.length === 0 ? (
+              {filteredInventory.length === 0 ? (
                 <EmptyState
                   icon={<Boxes className="w-7 h-7 text-brand-600" />}
                   title="Belum ada data inventori"
@@ -958,7 +1252,7 @@ export const SellerDashboardPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {inventory.map((inv) => {
+                        {filteredInventory.map((inv) => {
                           const isLow = inv.available_quantity <= inv.low_stock_threshold;
                           return (
                             <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
@@ -976,7 +1270,7 @@ export const SellerDashboardPage: React.FC = () => {
                               <td className="px-4 py-3.5 text-right">
                                 <span
                                   className={cn(
-                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold',
+                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold',
                                     isLow
                                       ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                       : 'bg-emerald-50 text-emerald-700'
@@ -1012,8 +1306,27 @@ export const SellerDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 4: STORE SETTINGS */}
-          {activeTab === 'settings' && (
+          {/* ================= FINANCE SECTION ================= */}
+          {activeSection === 'finance' && (
+            <SellerFinanceSection
+              finance={finance}
+              onRefresh={loadDashboardData}
+              onGoToCards={() => handleSelectSection('cards')}
+            />
+          )}
+
+          {/* ================= CARDS SECTION ================= */}
+          {activeSection === 'cards' && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card">
+              <SellerCardsSection
+                accounts={finance.payout_accounts}
+                onRefresh={loadDashboardData}
+              />
+            </div>
+          )}
+
+          {/* ================= SETTINGS SECTION ================= */}
+          {activeSection === 'settings' && (
             <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-card max-w-xl space-y-5">
               <div>
                 <h3 className="text-base font-bold text-ink-primary">Pengaturan Profil Toko</h3>
@@ -1032,7 +1345,7 @@ export const SellerDashboardPage: React.FC = () => {
                     required
                     value={editStoreName}
                     onChange={(e) => setEditStoreName(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
                   />
                 </div>
 
@@ -1045,7 +1358,7 @@ export const SellerDashboardPage: React.FC = () => {
                     value={editStoreDesc}
                     onChange={(e) => setEditStoreDesc(e.target.value)}
                     placeholder="Ceritakan keunggulan, jam operasional, dan jaminan toko Anda..."
-                    className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-surface-bg focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                    className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
                   />
                 </div>
 
@@ -1059,14 +1372,6 @@ export const SellerDashboardPage: React.FC = () => {
       )}
 
       {/* Modals */}
-      <SellerProductModal
-        isOpen={productModalOpen}
-        onClose={() => setProductModalOpen(false)}
-        onSaved={loadDashboardData}
-        categories={categories}
-        editingProduct={editingProduct}
-      />
-
       <SellerStockModal
         item={adjustingStockItem}
         onClose={() => setAdjustingStockItem(null)}
@@ -1083,6 +1388,6 @@ export const SellerDashboardPage: React.FC = () => {
         tone="danger"
         isLoading={deletingBusy}
       />
-    </div>
+    </SellerLayout>
   );
 };

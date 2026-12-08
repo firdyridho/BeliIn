@@ -78,6 +78,76 @@ export interface SellerInventoryItem {
   updated_at?: string;
 }
 
+export interface SellerPayoutAccount {
+  id: number;
+  seller_id: number;
+  account_type: 'card' | 'bank';
+  provider_name: string;
+  holder_name: string;
+  account_number_masked: string;
+  account_number_last4: string;
+  expiry_month?: string | null;
+  expiry_year?: string | null;
+  card_theme: 'dark' | 'blue' | 'emerald' | 'amber';
+  is_default: boolean;
+  status: string;
+  created_at?: string;
+}
+
+export interface SellerPayout {
+  id: number;
+  payout_account_id: number;
+  reference_number: string;
+  amount: number;
+  fee_amount: number;
+  net_amount: number;
+  status: string;
+  notes?: string | null;
+  processed_at?: string | null;
+  created_at?: string;
+  payout_account?: SellerPayoutAccount;
+}
+
+export interface SellerFinanceSummary {
+  gross_revenue: number;
+  platform_commission: number;
+  commission_rate: number;
+  net_profit: number;
+  settled_net_profit: number;
+  pending_balance: number;
+  total_withdrawn: number;
+  available_balance: number;
+  has_payout_account: boolean;
+}
+
+export interface SellerMonthlySeriesPoint {
+  month: string;
+  gross_revenue: number;
+  net_profit: number;
+  orders_count: number;
+}
+
+export interface SellerTransactionItem {
+  id: string;
+  type: 'sale' | 'payout';
+  reference: string;
+  title: string;
+  gross_amount: number;
+  commission_amount: number;
+  net_amount: number;
+  status: string;
+  order_status: string;
+  created_at?: string;
+}
+
+export interface SellerFinanceResponse {
+  summary: SellerFinanceSummary;
+  monthly_series: SellerMonthlySeriesPoint[];
+  payout_accounts: SellerPayoutAccount[];
+  payouts: SellerPayout[];
+  recent_transactions: SellerTransactionItem[];
+}
+
 export interface ProductVariant {
   id: number;
   product_id: number;
@@ -150,20 +220,30 @@ export interface CheckoutRequest {
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
-export type SellerOrderStatus = 'pending' | 'accepted' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+export type SellerOrderStatus =
+  | 'pending'
+  | 'accepted'
+  | 'processing'
+  | 'ready_to_ship'
+  | 'shipped'
+  | 'delivered'
+  | 'completed'
+  | 'cancelled';
 export type PaymentStatus = 'pending' | 'settled' | 'expired' | 'failed' | 'refunded';
 export type ShipmentStatus = 'pending' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'failed';
 
 export interface OrderItem {
   id: number;
-  seller_order_id: number;
+  seller_order_id?: number;
   product_id: number;
-  product_variant_id: number;
-  product_name: string;
+  product_variant_id?: number;
+  name?: string;
+  product_name?: string;
   variant_name: string;
-  price: number;
+  price?: number;
   quantity: number;
-  subtotal: number;
+  subtotal?: number;
+  line_total?: number;
 }
 
 export interface ShipmentTrackingEvent {
@@ -214,6 +294,7 @@ export interface SellerOrder {
   store?: Store;
   items?: OrderItem[];
   shipment?: Shipment;
+  created_at?: string;
 }
 
 export interface Payment {

@@ -36,35 +36,53 @@ const ScrollManager: React.FC = () => {
   return null;
 };
 
+const AppShell: React.FC = () => {
+  const { pathname } = useLocation();
+  const isWorkspaceRoute = pathname.startsWith('/seller') || pathname.startsWith('/admin');
+
+  if (isWorkspaceRoute) {
+    return (
+      <Routes>
+        <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
+        <Route path="/seller/*" element={<SellerDashboardPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <div className="flex flex-col min-h-screen bg-surface-bg text-ink-primary font-sans antialiased selection:bg-brand-600 selection:text-white">
+      <Navbar />
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16 md:pb-4">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/catalog" element={<CatalogPage />} />
+          <Route path="/products/:idOrSlug" element={<ProductDetailPage />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/payment/:paymentReference" element={<PaymentPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:id" element={<OrderDetailPage />} />
+          <Route path="/tracking" element={<TrackingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </main>
+      <Footer />
+      <MobileBottomNav />
+      <ScrollToTopButton />
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <BrowserRouter>
           <ScrollManager />
-          <div className="flex flex-col min-h-screen bg-surface-bg text-ink-primary font-sans antialiased selection:bg-brand-600 selection:text-white">
-            <Navbar />
-            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16 md:pb-4">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/catalog" element={<CatalogPage />} />
-                <Route path="/products/:idOrSlug" element={<ProductDetailPage />} />
-                <Route path="/cart" element={<CartPage />} />
-                <Route path="/checkout" element={<CheckoutPage />} />
-                <Route path="/payment/:paymentReference" element={<PaymentPage />} />
-                <Route path="/orders" element={<OrdersPage />} />
-                <Route path="/orders/:id" element={<OrderDetailPage />} />
-                <Route path="/tracking" element={<TrackingPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
-            </main>
-            <Footer />
-            <MobileBottomNav />
-            <ScrollToTopButton />
-          </div>
+          <AppShell />
         </BrowserRouter>
       </ToastProvider>
     </QueryClientProvider>

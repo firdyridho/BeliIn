@@ -20,6 +20,7 @@ class StoreProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'condition' => ['nullable', 'string', 'in:new,used'],
+            'status' => ['nullable', 'string', 'in:draft,published'],
             'weight_gram' => ['required', 'integer', 'min:1'],
             'primary_image' => ['nullable', 'string', 'max:2048'],
             'images' => ['nullable', 'array'],
