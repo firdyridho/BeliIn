@@ -10,7 +10,6 @@ import {
   ArrowRight,
   ShieldCheck,
   AlertCircle,
-  Zap,
 } from 'lucide-react';
 import { paymentApi } from '../api/payment';
 import { Payment } from '../types';
@@ -282,7 +281,7 @@ export const PaymentPage: React.FC = () => {
           {/* Sandbox Simulation Card */}
           <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
-              <Zap className="w-4 h-4 text-amber-700" />
+              <CreditCard className="w-4 h-4 text-amber-700" />
               <span>Simulasi Pembayaran (Sandbox Gateway)</span>
             </div>
             <p className="text-[11px] text-amber-800 leading-relaxed">
@@ -295,7 +294,7 @@ export const PaymentPage: React.FC = () => {
               isLoading={processing}
               loadingText="Menjalankan Webhook..."
               onClick={handleSimulatePayment}
-              leftIcon={<Zap className="w-4 h-4 fill-current" />}
+              leftIcon={<CheckCircle2 className="w-4 h-4" />}
               className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700"
             >
               Bayar Sekarang (Simulasi Lunas)

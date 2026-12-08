@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ShoppingCart,
-  Zap,
   Store,
   ShieldCheck,
   ChevronRight,
@@ -310,7 +309,8 @@ export const ProductDetailPage: React.FC = () => {
                   <p className="text-[11px] text-ink-secondary">Kota {product.store.city}</p>
                 </div>
               </div>
-              <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-full border border-emerald-200 shrink-0">
+              <span className="inline-flex items-center gap-1 text-emerald-700 text-[11px] font-bold shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5" />
                 Terverifikasi
               </span>
             </div>
@@ -499,7 +499,7 @@ export const ProductDetailPage: React.FC = () => {
               isLoading={addingToCart}
               disabled={currentStock <= 0}
               onClick={() => handleAddToCart(true)}
-              leftIcon={<Zap className="w-4 h-4 fill-current" />}
+              leftIcon={<ShoppingBag className="w-4 h-4" />}
             >
               Beli Langsung
             </Button>
@@ -590,7 +590,7 @@ export const ProductDetailPage: React.FC = () => {
           isLoading={addingToCart}
           disabled={currentStock <= 0}
           onClick={() => handleAddToCart(true)}
-          leftIcon={<Zap className="w-4 h-4 fill-current" />}
+          leftIcon={<ShoppingBag className="w-4 h-4" />}
           className="flex-1"
         >
           Beli Langsung

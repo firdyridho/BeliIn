@@ -14,7 +14,7 @@ import {
   Dumbbell,
   BookOpen,
   Gamepad2,
-  Sparkles,
+  Tag,
   Truck,
   Store,
   Package,
@@ -62,7 +62,7 @@ function getCategoryVisual(name: string): { icon: React.ReactNode; boxClass: str
   if (n.includes('game') || n.includes('hobi')) {
     return { icon: <Gamepad2 className="w-5 h-5" />, boxClass: 'bg-violet-50 text-violet-600 border-violet-100 group-hover:bg-violet-600 group-hover:text-white' };
   }
-  return { icon: <Sparkles className="w-5 h-5" />, boxClass: 'bg-blue-50 text-blue-600 border-blue-100 group-hover:bg-blue-600 group-hover:text-white' };
+  return { icon: <Tag className="w-5 h-5" />, boxClass: 'bg-blue-50 text-blue-600 border-blue-100 group-hover:bg-blue-600 group-hover:text-white' };
 }
 
 /**

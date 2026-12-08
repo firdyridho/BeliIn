@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Truck, Search, Send, AlertCircle, Clock, Sparkles } from 'lucide-react';
+import { Truck, Search, Send, AlertCircle, Clock } from 'lucide-react';
 import { trackingApi } from '../api/tracking';
 import { Shipment } from '../types';
 import { TrackingTimeline } from '../components/tracking/TrackingTimeline';
@@ -138,10 +138,10 @@ export const TrackingPage: React.FC = () => {
         />
         <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-3 text-center sm:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-rose-50 border border-rose-200/80 text-rose-700 rounded-full text-xs font-semibold">
-              <Truck className="w-4 h-4 text-rose-600" />
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-600">
+              <Truck className="w-4 h-4" />
               <span>Layanan Pelacakan Resmi</span>
-            </div>
+            </p>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink-primary">
               Lacak Pengiriman AnterIn Express
             </h1>
@@ -222,7 +222,7 @@ export const TrackingPage: React.FC = () => {
                 <Truck className="w-4 h-4" />
                 <span>Simulasi Kurir AnterIn (Sandbox Testing)</span>
               </div>
-              <span className="text-[10px] bg-slate-800 text-slate-300 px-2.5 py-0.5 rounded-full">
+              <span className="text-[10px] font-mono text-slate-400">
                 Developer &amp; QA Tool
               </span>
             </div>
@@ -230,7 +230,7 @@ export const TrackingPage: React.FC = () => {
             {/* Quick Presets */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Template Cepat:
+                <Clock className="w-3.5 h-3.5 text-anterin-400" /> Template Cepat:
               </span>
               {SIM_PRESETS.map((preset) => (
                 <button

@@ -42,10 +42,10 @@ export const MarketplaceFeaturesSection: React.FC = () => {
     <div className="space-y-10">
       <section className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-anterin-50 text-anterin-700 border border-anterin-200/80 text-[11px] font-bold">
-            <Truck className="w-3.5 h-3.5 text-anterin-500" />
+          <p className="text-xs font-bold uppercase tracking-wider text-anterin-600 inline-flex items-center gap-1.5">
+            <Truck className="w-3.5 h-3.5" />
             BeliIn × AnterIn Express
-          </span>
+          </p>
           <h2 className="text-lg sm:text-2xl font-extrabold text-ink-primary tracking-tight">
             Satu Platform untuk Belanja Mudah &amp; Pengiriman Terlacak
           </h2>

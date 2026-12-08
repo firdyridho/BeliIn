@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LogIn, Mail, Lock, AlertCircle, Sparkles, Eye, EyeOff, ShieldCheck, User, Store } from 'lucide-react';
+import { LogIn, Mail, Lock, AlertCircle, KeyRound, Eye, EyeOff, ShieldCheck, User, Store } from 'lucide-react';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../store/authStore';
 import { Button, useToast } from '../components/ui';
@@ -133,7 +133,7 @@ export const LoginPage: React.FC = () => {
         {/* 1-Click Quick Fill Demo Accounts */}
         <div className="pt-4 border-t border-slate-100 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-ink-primary">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            <KeyRound className="w-3.5 h-3.5 text-brand-600" />
             <span>Akun Demo Cepat (1-Klik Isi Form):</span>
           </div>
           <div className="grid grid-cols-2 gap-2 text-[11px]">

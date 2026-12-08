@@ -73,7 +73,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             )}
             {isOutOfStock && (
               <div className="absolute inset-0 bg-slate-900/60 flex items-center justify-center backdrop-blur-xs">
-                <span className="bg-rose-600 text-white text-xs font-bold px-3 py-1 rounded-full uppercase">
+                <span className="bg-rose-600 text-white text-xs font-bold px-3 py-1 rounded-md uppercase">
                   Habis
                 </span>
               </div>
@@ -89,8 +89,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
                     {storeName}
                   </span>
                   {categoryName && (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600">
-                      {categoryName}
+                    <span className="text-[11px] text-ink-secondary">
+                      • {categoryName}
                     </span>
                   )}
                 </div>
@@ -186,16 +186,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             </div>
           )}
 
-          {/* Top Badges */}
+          {/* Top Actions & Stock Indicator */}
           <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 pointer-events-none">
-            <div className="flex flex-col gap-1">
-              {categoryName && (
-                <span className="inline-block px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-xs text-[10px] font-bold text-ink-primary border border-slate-200/70 shadow-2xs truncate max-w-[110px]">
-                  {categoryName}
-                </span>
-              )}
+            <div>
               {isLowStock && (
-                <span className="inline-block px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow-2xs">
+                <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-2xs">
                   Sisa {product.total_stock}
                 </span>
               )}
@@ -233,7 +228,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
 
           {isOutOfStock && (
             <div className="absolute inset-0 bg-slate-900/60 flex items-center justify-center backdrop-blur-xs">
-              <span className="bg-rose-600 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+              <span className="bg-rose-600 text-white text-xs font-bold px-3 py-1 rounded-md uppercase tracking-wider">
                 Habis
               </span>
             </div>

@@ -15,7 +15,6 @@ import {
   Home,
   TrendingUp,
   Clock,
-  Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useCartStore } from '../../store/cartStore';
@@ -394,7 +393,7 @@ export const Navbar: React.FC = () => {
                               key={item}
                               type="button"
                               onClick={() => executeSearch(item)}
-                              className="px-3 py-1 rounded-full bg-slate-100 hover:bg-blue-50 text-xs font-medium text-slate-800 hover:text-blue-700 transition-colors"
+                              className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-xs font-medium text-slate-800 hover:text-blue-700 transition-colors"
                             >
                               {item}
                             </button>
@@ -414,9 +413,8 @@ export const Navbar: React.FC = () => {
                             key={kw}
                             type="button"
                             onClick={() => executeSearch(kw)}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-semibold transition-colors"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-semibold transition-colors"
                           >
-                            <Sparkles className="w-3 h-3" />
                             {kw}
                           </button>
                         ))}

@@ -207,13 +207,14 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen,
         {/* Info & Controls */}
         <div className="sm:col-span-7 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 font-semibold">
-                <Store className="w-3 h-3" />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+              <span className="inline-flex items-center gap-1 text-brand-700 font-semibold">
+                <Store className="w-3.5 h-3.5" />
                 {storeName}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
-                <ShieldCheck className="w-3 h-3" />
+              <span>•</span>
+              <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5" />
                 Original
               </span>
             </div>
