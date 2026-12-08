@@ -17,6 +17,7 @@ export interface User {
   email: string;
   phone?: string;
   status: 'active' | 'suspended';
+  roles?: string[];
   created_at: string;
 }
 
@@ -42,12 +43,39 @@ export interface Category {
 
 export interface Store {
   id: number;
-  seller_id: number;
+  seller_id?: number;
   name: string;
   slug: string;
-  city: string;
+  city?: string;
   description?: string;
+  logo_path?: string | null;
+  banner_path?: string | null;
   status: string;
+  rating_summary?: number;
+}
+
+export interface SellerApplication {
+  id: number;
+  user_id: number;
+  status: 'pending' | 'verified' | 'rejected';
+  verification_level?: string;
+  verified_at?: string | null;
+  store?: Store | null;
+  created_at?: string;
+}
+
+export interface SellerInventoryItem {
+  id: number;
+  product_id?: number;
+  product_name?: string;
+  product_variant_id: number;
+  variant_name?: string;
+  sku?: string;
+  available_quantity: number;
+  reserved_quantity: number;
+  sold_quantity: number;
+  low_stock_threshold: number;
+  updated_at?: string;
 }
 
 export interface ProductVariant {

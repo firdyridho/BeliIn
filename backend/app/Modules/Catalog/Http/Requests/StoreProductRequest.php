@@ -21,11 +21,15 @@ class StoreProductRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'condition' => ['nullable', 'string', 'in:new,used'],
             'weight_gram' => ['required', 'integer', 'min:1'],
+            'primary_image' => ['nullable', 'string', 'max:2048'],
+            'images' => ['nullable', 'array'],
+            'images.*' => ['string', 'max:2048'],
             'variants' => ['required', 'array', 'min:1'],
             'variants.*.sku' => ['required', 'string', 'unique:product_variants,sku'],
             'variants.*.variant_name' => ['required', 'string', 'max:100'],
             'variants.*.price_amount' => ['required', 'integer', 'min:0'],
             'variants.*.compare_at_price_amount' => ['nullable', 'integer', 'min:0'],
+            'variants.*.initial_stock' => ['nullable', 'integer', 'min:0'],
             'variants.*.attributes' => ['nullable', 'array'],
         ];
     }

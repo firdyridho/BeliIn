@@ -21,11 +21,15 @@ class ProductResource extends JsonResource
             'category_name' => $this->category?->name,
             'name' => $this->name,
             'slug' => $this->slug,
+            'description' => $this->description,
             'condition' => $this->condition,
+            'status' => $this->status,
             'weight_gram' => $this->weight_gram,
             'min_price' => (int) $minPrice,
             'max_price' => (int) $maxPrice,
+            'total_stock' => (int) $this->variants->sum(fn ($variant) => $variant->inventory?->available_quantity ?? 0),
             'primary_image' => $this->images->first()?->file_path,
+            'variants' => ProductVariantResource::collection($this->whenLoaded('variants')),
             'created_at' => $this->created_at?->toISOString(),
         ];
     }

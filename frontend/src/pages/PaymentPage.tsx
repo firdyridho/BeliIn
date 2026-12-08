@@ -295,9 +295,10 @@ export const PaymentPage: React.FC = () => {
               isLoading={processing}
               loadingText="Menjalankan Webhook..."
               onClick={handleSimulatePayment}
+              leftIcon={<Zap className="w-4 h-4 fill-current" />}
               className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700"
             >
-              ⚡ Bayar Sekarang (Simulasi Lunas)
+              Bayar Sekarang (Simulasi Lunas)
             </Button>
           </div>
 

@@ -22,6 +22,7 @@ class UpdateProductRequest extends FormRequest
             'condition' => ['nullable', 'string', 'in:new,used'],
             'status' => ['nullable', 'string', 'in:draft,published,archived'],
             'weight_gram' => ['sometimes', 'integer', 'min:1'],
+            'primary_image' => ['nullable', 'string', 'max:2048'],
         ];
     }
 }

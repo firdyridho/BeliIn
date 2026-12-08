@@ -11,6 +11,8 @@ class InventoryResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'product_id' => $this->variant?->product_id,
+            'product_name' => $this->variant?->product?->name,
             'product_variant_id' => $this->product_variant_id,
             'variant_name' => $this->variant?->variant_name,
             'sku' => $this->variant?->sku,

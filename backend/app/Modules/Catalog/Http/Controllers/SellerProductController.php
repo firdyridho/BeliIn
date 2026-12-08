@@ -8,6 +8,7 @@ use App\Modules\Catalog\Http\Requests\UpdateProductRequest;
 use App\Modules\Catalog\Http\Resources\ProductDetailResource;
 use App\Modules\Catalog\Http\Resources\ProductResource;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\Inventory;
 use App\Traits\ApiResponse;
@@ -28,7 +29,7 @@ class SellerProductController extends Controller
             return $this->errorResponse('Store not found', 404);
         }
 
-        $products = Product::with(['variants', 'images', 'category'])
+        $products = Product::with(['variants.inventory', 'images', 'category'])
             ->where('store_id', $seller->store->id)
             ->latest()
             ->paginate(20);
@@ -79,15 +80,29 @@ class SellerProductController extends Controller
                 if (class_exists(Inventory::class) && Schema::hasTable('inventories')) {
                     Inventory::create([
                         'product_variant_id' => $variant->id,
-                        'available_quantity' => 0,
+                        'available_quantity' => (int) ($variantData['initial_stock'] ?? 0),
                         'reserved_quantity' => 0,
                         'sold_quantity' => 0,
                     ]);
                 }
             }
 
+            $imageUrls = array_values(array_filter(array_unique(array_merge(
+                ! empty($validated['primary_image']) ? [$validated['primary_image']] : [],
+                $validated['images'] ?? []
+            ))));
+
+            foreach ($imageUrls as $index => $url) {
+                ProductImage::create([
+                    'product_id' => $product->id,
+                    'file_path' => $url,
+                    'sort_order' => $index,
+                    'alt_text' => $product->name,
+                ]);
+            }
+
             return $this->successResponse(
-                new ProductDetailResource($product->load(['variants', 'images', 'category', 'store'])),
+                new ProductDetailResource($product->load(['variants.inventory', 'images', 'category', 'store'])),
                 'Product created successfully',
                 201
             );
@@ -108,10 +123,28 @@ class SellerProductController extends Controller
     {
         $seller = $request->user()->seller;
         $product = Product::where('store_id', $seller->store->id)->findOrFail($id);
+        $validated = $request->validated();
 
-        $product->update($request->validated());
+        DB::transaction(function () use ($product, $validated) {
+            $primaryImage = $validated['primary_image'] ?? null;
+            unset($validated['primary_image']);
 
-        return $this->successResponse(new ProductDetailResource($product->load(['variants', 'images', 'category', 'store'])), 'Product updated successfully');
+            $product->update($validated);
+
+            if ($primaryImage !== null) {
+                $product->images()->delete();
+                if ($primaryImage !== '') {
+                    ProductImage::create([
+                        'product_id' => $product->id,
+                        'file_path' => $primaryImage,
+                        'sort_order' => 0,
+                        'alt_text' => $product->name,
+                    ]);
+                }
+            }
+        });
+
+        return $this->successResponse(new ProductDetailResource($product->load(['variants.inventory', 'images', 'category', 'store'])), 'Product updated successfully');
     }
 
     public function destroy(Request $request, int $id): JsonResponse

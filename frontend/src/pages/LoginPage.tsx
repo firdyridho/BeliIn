@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LogIn, Mail, Lock, AlertCircle, Sparkles, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { LogIn, Mail, Lock, AlertCircle, Sparkles, Eye, EyeOff, ShieldCheck, User, Store } from 'lucide-react';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../store/authStore';
 import { Button, useToast } from '../components/ui';
@@ -140,16 +140,18 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               onClick={() => handleQuickFill('buyer@beliin.test', 'Pembeli')}
-              className="p-2.5 rounded-xl bg-brand-50 text-brand-700 border border-brand-100 font-semibold hover:bg-brand-100 transition-colors text-left"
+              className="p-2.5 rounded-xl bg-brand-50 text-brand-700 border border-brand-100 font-semibold hover:bg-brand-100 transition-colors text-left inline-flex items-center gap-2"
             >
-              👤 Akun Pembeli
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span>Akun Pembeli</span>
             </button>
             <button
               type="button"
               onClick={() => handleQuickFill('seller@beliin.test', 'Penjual')}
-              className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 font-semibold hover:bg-emerald-100 transition-colors text-left"
+              className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 font-semibold hover:bg-emerald-100 transition-colors text-left inline-flex items-center gap-2"
             >
-              🏪 Akun Penjual
+              <Store className="w-3.5 h-3.5 shrink-0" />
+              <span>Akun Penjual</span>
             </button>
           </div>
         </div>
