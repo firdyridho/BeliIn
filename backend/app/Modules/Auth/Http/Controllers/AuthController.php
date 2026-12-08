@@ -7,10 +7,12 @@ use App\Models\User;
 use App\Modules\Auth\Http\Requests\LoginRequest;
 use App\Modules\Auth\Http\Requests\RegisterRequest;
 use App\Modules\Auth\Http\Resources\UserResource;
+use App\Modules\Auth\Models\Role;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
@@ -23,6 +25,9 @@ class AuthController extends Controller
         $validated['status'] = 'active';
 
         $user = User::create($validated);
+        $buyerRole = Role::firstOrCreate(['slug' => 'buyer'], ['name' => 'Buyer', 'description' => 'Regular customer']);
+        $user->roles()->syncWithoutDetaching([$buyerRole->id]);
+        $user->load('roles');
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return $this->successResponse([
@@ -62,7 +67,44 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return $this->successResponse(new UserResource($request->user()), 'User profile retrieved');
+        return $this->successResponse(new UserResource($request->user()->load('roles')), 'User profile retrieved');
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($user->id)],
+        ]);
+
+        $user->update($validated);
+        $user->load('roles');
+
+        return $this->successResponse(new UserResource($user), 'Profil berhasil diperbarui');
+    }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            return $this->errorResponse('Kata sandi saat ini tidak cocok.', 422, [
+                'current_password' => ['Kata sandi saat ini tidak cocok.'],
+            ]);
+        }
+
+        $user->update([
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return $this->successResponse(null, 'Kata sandi berhasil diperbarui');
     }
 
     public function logout(Request $request): JsonResponse

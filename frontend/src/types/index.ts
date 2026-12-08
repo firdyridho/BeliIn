@@ -23,12 +23,18 @@ export interface User {
 
 export interface UserAddress {
   id: number;
-  user_id: number;
+  user_id?: number;
+  recipient_name?: string;
   receiver_name: string;
+  phone?: string;
   phone_number: string;
+  address_line?: string;
   full_address: string;
-  postal_code: string;
+  province?: string;
   city: string;
+  district?: string;
+  village?: string | null;
+  postal_code: string;
   is_default: boolean;
 }
 

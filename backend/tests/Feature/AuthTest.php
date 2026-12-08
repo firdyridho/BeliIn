@@ -158,4 +158,38 @@ class AuthTest extends TestCase
 
         $this->assertCount(0, $user->fresh()->tokens);
     }
+
+    public function test_authenticated_user_can_update_profile_and_password(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Nama Lama',
+            'phone' => '08111111111',
+            'password' => bcrypt('oldpassword123'),
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->putJson('/api/v1/auth/profile', [
+                'name' => 'Nama Baru',
+                'phone' => '08222222222',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.name', 'Nama Baru')
+            ->assertJsonPath('data.phone', '08222222222');
+
+        $this->actingAs($user, 'sanctum')
+            ->putJson('/api/v1/auth/password', [
+                'current_password' => 'wrongpass',
+                'password' => 'newpassword123',
+                'password_confirmation' => 'newpassword123',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($user, 'sanctum')
+            ->putJson('/api/v1/auth/password', [
+                'current_password' => 'oldpassword123',
+                'password' => 'newpassword123',
+                'password_confirmation' => 'newpassword123',
+            ])
+            ->assertStatus(200);
+    }
 }
