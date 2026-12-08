@@ -17,6 +17,7 @@ import { TrackingPage } from './pages/TrackingPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SellerDashboardPage } from './pages/SellerDashboardPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 const queryClient = new QueryClient({
@@ -51,6 +52,8 @@ const AppShell: React.FC = () => {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
         <Route path="/seller/*" element={<SellerDashboardPage />} />
+        <Route path="/admin" element={<AdminDashboardPage />} />
+        <Route path="/admin/*" element={<AdminDashboardPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );

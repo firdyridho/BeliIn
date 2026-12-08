@@ -48,6 +48,8 @@ export const LoginPage: React.FC = () => {
 
       if (redirectParam) {
         navigate(redirectParam);
+      } else if (loggedUser.roles?.includes('admin')) {
+        navigate('/admin');
       } else if (
         loggedUser.roles?.includes('seller') &&
         !loggedUser.roles?.includes('buyer')

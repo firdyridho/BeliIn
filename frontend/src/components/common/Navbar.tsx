@@ -15,6 +15,7 @@ import {
   Home,
   TrendingUp,
   Clock,
+  Shield,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useCartStore } from '../../store/cartStore';
@@ -267,6 +268,18 @@ export const Navbar: React.FC = () => {
                         <Store className="w-4 h-4 text-emerald-600" />
                         Toko Saya
                       </Link>
+
+                      {user.roles?.includes('admin') && (
+                        <Link
+                          to="/admin"
+                          role="menuitem"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100 transition-colors"
+                        >
+                          <Shield className="w-4 h-4 text-slate-800" />
+                          Admin Panel
+                        </Link>
+                      )}
 
                       <Link
                         to="/tracking"
@@ -662,6 +675,22 @@ export const Navbar: React.FC = () => {
                   <Store className="w-4 h-4 text-emerald-600" />
                   {isAuthenticated ? 'Toko Saya / Seller Center' : 'Seller Center'}
                 </Link>
+
+                {isAuthenticated && user?.roles?.includes('admin') && (
+                  <Link
+                    to="/admin"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={cn(
+                      'flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors',
+                      isActivePath('/admin')
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-800 hover:bg-slate-100'
+                    )}
+                  >
+                    <Shield className="w-4 h-4" />
+                    Admin Panel
+                  </Link>
+                )}
               </div>
             </div>
 

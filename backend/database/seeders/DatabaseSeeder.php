@@ -24,10 +24,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Roles
+        // 1. Roles (all 7 operational & marketplace roles)
         $adminRole = Role::firstOrCreate(['slug' => 'admin'], ['name' => 'Administrator', 'description' => 'Marketplace administrator']);
         $sellerRole = Role::firstOrCreate(['slug' => 'seller'], ['name' => 'Seller', 'description' => 'Verified store merchant']);
         $buyerRole = Role::firstOrCreate(['slug' => 'buyer'], ['name' => 'Buyer', 'description' => 'Regular customer']);
+        $financeRole = Role::firstOrCreate(['slug' => 'finance'], ['name' => 'Finance', 'description' => 'Marketplace finance & reconciliation']);
+        $moderatorRole = Role::firstOrCreate(['slug' => 'moderator'], ['name' => 'Moderator', 'description' => 'Catalog & dispute moderator']);
+        $operatorRole = Role::firstOrCreate(['slug' => 'anterin_operator'], ['name' => 'AnterIn Operator', 'description' => 'Logistics dispatch operator']);
+        $courierRole = Role::firstOrCreate(['slug' => 'courier'], ['name' => 'Courier', 'description' => 'AnterIn delivery courier']);
 
         // 2. Demo Users & Accounts
         // A. Admin Demo
@@ -55,6 +59,31 @@ class DatabaseSeeder extends Seeder
             ]
         );
         $buyer->roles()->syncWithoutDetaching([$buyerRole->id]);
+
+        // Operational Role Demo Accounts
+        $financeUser = User::updateOrCreate(
+            ['email' => 'finance@beliin.test'],
+            ['name' => 'Siti Finance', 'phone' => '081100000002', 'password' => Hash::make('password'), 'status' => 'active', 'email_verified_at' => now()]
+        );
+        $financeUser->roles()->syncWithoutDetaching([$financeRole->id]);
+
+        $moderatorUser = User::updateOrCreate(
+            ['email' => 'moderator@beliin.test'],
+            ['name' => 'Agus Moderator', 'phone' => '081100000003', 'password' => Hash::make('password'), 'status' => 'active', 'email_verified_at' => now()]
+        );
+        $moderatorUser->roles()->syncWithoutDetaching([$moderatorRole->id]);
+
+        $operatorUser = User::updateOrCreate(
+            ['email' => 'operator@anterin.test'],
+            ['name' => 'Dimas AnterIn Operator', 'phone' => '081100000004', 'password' => Hash::make('password'), 'status' => 'active', 'email_verified_at' => now()]
+        );
+        $operatorUser->roles()->syncWithoutDetaching([$operatorRole->id]);
+
+        $courierUser = User::updateOrCreate(
+            ['email' => 'courier@anterin.test'],
+            ['name' => 'Bambang Kurir', 'phone' => '081100000005', 'password' => Hash::make('password'), 'status' => 'active', 'email_verified_at' => now()]
+        );
+        $courierUser->roles()->syncWithoutDetaching([$courierRole->id]);
 
         // Buyer Addresses
         UserAddress::updateOrCreate(

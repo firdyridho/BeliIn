@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Admin\Http\Controllers\AdminCategoryController;
+use App\Modules\Admin\Http\Controllers\AdminDashboardController;
 use App\Modules\Auth\Http\Controllers\AddressController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Catalog\Http\Controllers\MediaController;
@@ -118,8 +120,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/seller/payouts', [SellerFinanceController::class, 'requestPayout']);
 });
 
-// Admin Review Routes
-Route::prefix('admin')->middleware('auth:sanctum')->group(function () {
+// Admin Review & Management Routes (Strict admin role protected)
+Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+    Route::get('/overview', [AdminDashboardController::class, 'overview']);
+    Route::get('/orders', [AdminDashboardController::class, 'orders']);
+    Route::get('/users', [AdminDashboardController::class, 'users']);
+    Route::patch('/users/{id}/status', [AdminDashboardController::class, 'updateUserStatus']);
+    Route::patch('/users/{id}/roles', [AdminDashboardController::class, 'updateUserRoles']);
+
+    Route::get('/categories', [AdminCategoryController::class, 'index']);
+    Route::post('/categories', [AdminCategoryController::class, 'store']);
+    Route::put('/categories/{id}', [AdminCategoryController::class, 'update']);
+    Route::delete('/categories/{id}', [AdminCategoryController::class, 'destroy']);
+
     Route::get('/seller-applications', [AdminSellerReviewController::class, 'index']);
     Route::post('/seller-applications/{id}/approve', [AdminSellerReviewController::class, 'approve']);
     Route::post('/seller-applications/{id}/reject', [AdminSellerReviewController::class, 'reject']);

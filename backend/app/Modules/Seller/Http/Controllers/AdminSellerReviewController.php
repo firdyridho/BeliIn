@@ -15,9 +15,15 @@ class AdminSellerReviewController extends Controller
 {
     use ApiResponse;
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $sellers = Seller::with('user', 'store', 'verifications')->latest()->paginate(20);
+        $query = Seller::with('user', 'store', 'verifications')->latest();
+
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+
+        $sellers = $query->paginate(20);
 
         return $this->successResponse(
             SellerResource::collection($sellers),
@@ -58,12 +64,18 @@ class AdminSellerReviewController extends Controller
     public function reject(Request $request, int $id): JsonResponse
     {
         $request->validate(['reason' => ['required', 'string']]);
-        $seller = Seller::findOrFail($id);
+        $seller = Seller::with('store')->findOrFail($id);
 
-        $seller->update([
-            'status' => 'rejected',
-        ]);
+        DB::transaction(function () use ($seller) {
+            $seller->update([
+                'status' => 'rejected',
+            ]);
 
-        return $this->successResponse(new SellerResource($seller), 'Seller application rejected');
+            if ($seller->store) {
+                $seller->store->update(['status' => 'rejected']);
+            }
+        });
+
+        return $this->successResponse(new SellerResource($seller->fresh()), 'Seller application rejected');
     }
 }
