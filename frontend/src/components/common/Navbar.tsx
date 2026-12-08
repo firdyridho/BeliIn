@@ -176,10 +176,11 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      {/* Shopee-inspired Full Blue Gradient Header */}
-      <header className="sticky top-0 z-40 bg-gradient-to-b from-[#1D4ED8] via-[#2563EB] to-[#2563EB] text-white shadow-md">
-        {/* Top Row: Seller & Utility Links (Shopee-style slim bar) */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-1.5 pb-1 hidden md:flex items-center justify-between text-[12px] text-white/95">
+      {/* Header: Top Blue Utility Strip + Clean White Main Navbar */}
+      <header className="sticky top-0 z-40 bg-white text-slate-900 border-b border-slate-200/90 shadow-xs">
+        {/* Top Row: Seller & Utility Links (Blue accent bar) */}
+        <div className="bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#2563EB] text-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 hidden md:flex items-center justify-between text-[12px] text-white/95">
           <div className="flex items-center gap-3">
             <Link to="/seller/dashboard" className="hover:text-blue-100 transition-colors font-medium">
               Seller Centre
@@ -305,45 +306,41 @@ export const Navbar: React.FC = () => {
               </div>
             )}
           </div>
+          </div>
         </div>
 
-        {/* Main Row: Logo + Big White Search Bar + Quick Keywords + Cart */}
+        {/* Main Row: Logo + Search Bar + Quick Keywords + Cart */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3">
           <div className="flex items-center justify-between gap-3 sm:gap-6">
-            {/* Mobile Menu + Brand Wordmark */}
+            {/* Mobile Menu + Brand Logo */}
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                 aria-label={isMobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
                 aria-expanded={isMobileMenuOpen}
-                className="p-2 -ml-1.5 rounded-xl text-white hover:bg-white/15 transition-colors md:hidden"
+                className="p-2 -ml-1.5 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors md:hidden"
               >
                 {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
 
               <Link
                 to="/"
-                className="flex items-center gap-2.5 shrink-0 group"
+                className="flex items-center shrink-0 group"
                 aria-label="Beranda BeliIn"
               >
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-                  <img
-                    src="/brand/BeliinFavicon.png"
-                    alt="BeliIn"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                  BeliIn
-                </span>
+                <img
+                  src="/brand/BeliIn.png"
+                  alt="BeliIn - Mitra Belanja Terpercaya Anda"
+                  className="h-9 sm:h-11 w-auto object-contain group-hover:opacity-90 transition-opacity"
+                />
               </Link>
             </div>
 
-            {/* Center: Shopee-style White Search Input + Blue Search Button + Quick Keyword Row */}
+            {/* Center: Clean Search Input + Blue Search Button + Quick Keyword Row */}
             <div className="flex-1 max-w-3xl hidden md:block">
               <form ref={searchWrapperRef} onSubmit={handleSearch} className="relative">
-                <div className="flex items-center bg-white rounded-md p-1 shadow-sm">
+                <div className="flex items-center bg-slate-50 border border-slate-200/90 focus-within:bg-white focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-blue-500/15 rounded-lg p-1 transition-all">
                   <input
                     ref={searchInputRef}
                     type="text"
@@ -429,21 +426,21 @@ export const Navbar: React.FC = () => {
                 )}
               </form>
 
-              {/* Shopee-style Keyword Links Row right below Search Box */}
-              <div className="mt-1.5 flex items-center gap-3.5 text-[11px] text-white/95 overflow-x-auto scrollbar-none">
+              {/* Keyword Links Row right below Search Box */}
+              <div className="mt-1.5 flex items-center gap-3.5 text-[11px] text-slate-500 overflow-x-auto scrollbar-none">
                 {POPULAR_KEYWORDS.map((kw) => (
                   <button
                     key={kw}
                     type="button"
                     onClick={() => executeSearch(kw)}
-                    className="hover:text-amber-200 whitespace-nowrap transition-colors"
+                    className="hover:text-[#2563EB] whitespace-nowrap transition-colors"
                   >
                     {kw}
                   </button>
                 ))}
                 <Link
                   to="/catalog"
-                  className="hover:text-amber-200 whitespace-nowrap transition-colors font-semibold"
+                  className="hover:text-[#2563EB] text-slate-700 whitespace-nowrap transition-colors font-semibold"
                 >
                   Semua Produk
                 </Link>
@@ -456,13 +453,13 @@ export const Navbar: React.FC = () => {
                 to="/cart"
                 title="Keranjang Belanja"
                 aria-label={`Keranjang Belanja${itemCount > 0 ? `, ${itemCount} item` : ''}`}
-                className="relative p-2.5 rounded-xl text-white hover:bg-white/15 transition-colors"
+                className="relative p-2.5 rounded-xl text-slate-700 hover:text-[#2563EB] hover:bg-slate-100 transition-colors"
               >
                 <ShoppingCart className="w-6 h-6" />
                 {itemCount > 0 && (
                   <span
                     className={cn(
-                      'absolute top-0.5 right-0.5 bg-white text-[#2563EB] text-[10px] font-extrabold min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow-xs',
+                      'absolute top-0.5 right-0.5 bg-[#2563EB] text-white text-[10px] font-extrabold min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow-xs',
                       badgePop && 'animate-pop'
                     )}
                   >
@@ -475,7 +472,7 @@ export const Navbar: React.FC = () => {
 
           {/* Mobile Search Input */}
           <div className="pt-2.5 md:hidden">
-            <form onSubmit={handleSearch} className="flex items-center bg-white rounded-lg p-1 shadow-xs">
+            <form onSubmit={handleSearch} className="flex items-center bg-slate-50 border border-slate-200 rounded-lg p-1">
               <input
                 type="text"
                 placeholder="Cari produk di BeliIn..."
@@ -520,26 +517,23 @@ export const Navbar: React.FC = () => {
             className="fixed inset-y-0 left-0 w-[84%] max-w-xs bg-white shadow-elevated border-r border-slate-200 flex flex-col justify-between animate-slide-in-left"
           >
             <div className="flex flex-col overflow-y-auto">
-              <div className="px-4 py-4 bg-[#2563EB] text-white flex items-center justify-between">
+              <div className="px-4 py-3.5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between">
                 <Link
                   to="/"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center gap-2"
+                  className="flex items-center"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center">
-                    <img
-                      src="/brand/BeliinFavicon.png"
-                      alt="BeliIn"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <span className="text-lg font-extrabold">BeliIn</span>
+                  <img
+                    src="/brand/BeliIn.png"
+                    alt="BeliIn - Mitra Belanja Terpercaya Anda"
+                    className="h-9 w-auto object-contain"
+                  />
                 </Link>
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Tutup menu"
-                  className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors"
+                  className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>

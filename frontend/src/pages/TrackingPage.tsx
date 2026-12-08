@@ -131,28 +131,28 @@ export const TrackingPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto py-4 sm:py-8 space-y-6 pb-20">
       {/* Brand Logistics Banner */}
-      <div className="bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#0891B2] text-white rounded-3xl p-6 sm:p-10 shadow-elevated relative overflow-hidden">
+      <div className="bg-gradient-to-r from-slate-50 via-white to-rose-50/70 text-ink-primary border border-slate-200/90 rounded-3xl p-6 sm:p-10 shadow-card relative overflow-hidden">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/15 blur-2xl"
+          className="pointer-events-none absolute -top-16 -right-16 w-64 h-64 rounded-full bg-rose-100/60 blur-2xl"
         />
         <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-3 text-center sm:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/20 rounded-full text-xs font-semibold backdrop-blur-xs">
-              <Truck className="w-4 h-4 text-white" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-rose-50 border border-rose-200/80 text-rose-700 rounded-full text-xs font-semibold">
+              <Truck className="w-4 h-4 text-rose-600" />
               <span>Layanan Pelacakan Resmi</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink-primary">
               Lacak Pengiriman AnterIn Express
             </h1>
-            <p className="text-xs sm:text-sm text-cyan-100 max-w-md leading-relaxed">
+            <p className="text-xs sm:text-sm text-ink-secondary max-w-md leading-relaxed">
               Ketahui posisi dan riwayat perjalanan paket belanjaanmu secara akurat dan transparan.
             </p>
           </div>
           <img
             src="/brand/AnterIn.png"
-            alt="AnterIn"
-            className="h-12 sm:h-14 w-auto bg-white rounded-2xl px-3.5 py-2 shadow-md shrink-0 object-contain"
+            alt="AnterIn - Aman Sampai Tujuan, Tenang di Perjalanan"
+            className="h-14 sm:h-16 w-auto shrink-0 object-contain"
           />
         </div>
       </div>

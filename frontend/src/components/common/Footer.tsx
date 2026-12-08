@@ -4,7 +4,7 @@ import { ShieldCheck, Truck, CreditCard, Headphones, Award, ArrowUpRight } from 
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="mt-16 pb-16 md:pb-0 bg-ink-primary text-slate-300 border-t border-slate-800">
+    <footer className="mt-16 pb-16 md:pb-0 bg-slate-50 text-slate-600 border-t border-slate-200">
       {/* Key Guarantees Strip */}
       <div className="bg-white border-y border-slate-200/80 py-7">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -57,49 +57,49 @@ export const Footer: React.FC = () => {
             <Link to="/" className="inline-flex items-center">
               <img
                 src="/brand/BeliIn.png"
-                alt="BeliIn"
-                className="h-10 w-auto bg-white rounded-xl px-3 py-1.5 shadow-xs object-contain"
+                alt="BeliIn - Mitra Belanja Terpercaya Anda"
+                className="h-10 sm:h-11 w-auto object-contain"
               />
             </Link>
-            <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
+            <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
               BeliIn adalah platform marketplace modern yang menghubungkan pembeli cerdas dengan
               ribuan penjual terpercaya di seluruh Indonesia.
             </p>
             <div className="pt-1">
-              <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-2">
+              <p className="text-[11px] text-slate-500 font-semibold uppercase tracking-wider mb-2">
                 Mitra Logistik Utama
               </p>
               <Link
                 to="/tracking"
-                className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:border-anterin-500/60 transition-colors group"
+                className="inline-flex items-center gap-3 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-anterin-400 transition-colors group shadow-2xs"
               >
                 <img
                   src="/brand/AnterIn.png"
                   alt="AnterIn"
-                  className="h-6 w-auto bg-white rounded-md px-2 py-0.5 object-contain"
+                  className="h-6 w-auto object-contain"
                 />
-                <span className="text-xs font-semibold text-anterin-400 group-hover:text-anterin-300">
+                <span className="text-xs font-semibold text-anterin-600 group-hover:text-anterin-700">
                   Official Logistics Partner
                 </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-anterin-300" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-anterin-600" />
               </Link>
             </div>
           </div>
 
           <div>
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3.5">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3.5">
               Jelajahi BeliIn
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-400">
+            <ul className="space-y-2.5 text-xs text-slate-600">
               <li>
-                <Link to="/catalog" className="hover:text-white transition-colors">
+                <Link to="/catalog" className="hover:text-[#2563EB] transition-colors">
                   Semua Kategori
                 </Link>
               </li>
               <li>
                 <Link
                   to="/catalog?search=elektronik"
-                  className="hover:text-white transition-colors"
+                  className="hover:text-[#2563EB] transition-colors"
                 >
                   Gadget &amp; Elektronik
                 </Link>
@@ -107,13 +107,13 @@ export const Footer: React.FC = () => {
               <li>
                 <Link
                   to="/catalog?search=fashion"
-                  className="hover:text-white transition-colors"
+                  className="hover:text-[#2563EB] transition-colors"
                 >
                   Fashion
                 </Link>
               </li>
               <li>
-                <Link to="/tracking" className="hover:text-anterin-400 transition-colors">
+                <Link to="/tracking" className="hover:text-anterin-600 transition-colors">
                   Lacak Pengiriman AnterIn
                 </Link>
               </li>
@@ -121,22 +121,22 @@ export const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3.5">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3.5">
               Untuk Penjual
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-400">
+            <ul className="space-y-2.5 text-xs text-slate-600">
               <li>
-                <Link to="/seller/dashboard" className="hover:text-white transition-colors">
+                <Link to="/seller/dashboard" className="hover:text-[#2563EB] transition-colors">
                   Buka Toko Gratis
                 </Link>
               </li>
               <li>
-                <Link to="/seller/dashboard" className="hover:text-white transition-colors">
+                <Link to="/seller/dashboard" className="hover:text-[#2563EB] transition-colors">
                   Panduan Berjualan
                 </Link>
               </li>
               <li>
-                <Link to="/seller/dashboard" className="hover:text-white transition-colors">
+                <Link to="/seller/dashboard" className="hover:text-[#2563EB] transition-colors">
                   Pengiriman AnterIn
                 </Link>
               </li>
@@ -144,27 +144,27 @@ export const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3.5">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3.5">
               Bantuan
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-400">
+            <ul className="space-y-2.5 text-xs text-slate-600">
               <li>
-                <span className="hover:text-white transition-colors cursor-pointer">
+                <span className="hover:text-[#2563EB] transition-colors cursor-pointer">
                   Syarat &amp; Ketentuan
                 </span>
               </li>
               <li>
-                <span className="hover:text-white transition-colors cursor-pointer">
+                <span className="hover:text-[#2563EB] transition-colors cursor-pointer">
                   Kebijakan Privasi
                 </span>
               </li>
               <li>
-                <span className="hover:text-white transition-colors cursor-pointer">
+                <span className="hover:text-[#2563EB] transition-colors cursor-pointer">
                   Pusat Resolusi
                 </span>
               </li>
               <li>
-                <span className="hover:text-white transition-colors cursor-pointer">
+                <span className="hover:text-[#2563EB] transition-colors cursor-pointer">
                   Hubungi Kami
                 </span>
               </li>
@@ -172,13 +172,13 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="border-t border-slate-800/90 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+        <div className="border-t border-slate-200 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <p className="text-center sm:text-left">
             &copy; {new Date().getFullYear()} BeliIn Marketplace. Seluruh hak cipta dilindungi
             undang-undang.
           </p>
-          <div className="flex items-center gap-2 text-slate-300">
-            <Award className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-2 text-slate-600">
+            <Award className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Marketplace Terverifikasi &amp; Terintegrasi AnterIn Logistics</span>
           </div>
         </div>
