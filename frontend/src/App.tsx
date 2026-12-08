@@ -38,11 +38,17 @@ const ScrollManager: React.FC = () => {
 
 const AppShell: React.FC = () => {
   const { pathname } = useLocation();
-  const isWorkspaceRoute = pathname.startsWith('/seller') || pathname.startsWith('/admin');
+  const isStandaloneRoute =
+    pathname.startsWith('/seller') ||
+    pathname.startsWith('/admin') ||
+    pathname === '/login' ||
+    pathname === '/register';
 
-  if (isWorkspaceRoute) {
+  if (isStandaloneRoute) {
     return (
       <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
         <Route path="/seller/*" element={<SellerDashboardPage />} />
         <Route path="*" element={<NotFoundPage />} />
@@ -64,8 +70,6 @@ const AppShell: React.FC = () => {
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
           <Route path="/tracking" element={<TrackingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
