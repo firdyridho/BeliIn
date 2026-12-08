@@ -150,9 +150,9 @@ export const TrackingPage: React.FC = () => {
             </p>
           </div>
           <img
-            src="/anterin-logo-dummy.svg"
+            src="/brand/AnterIn.png"
             alt="AnterIn"
-            className="h-16 w-auto bg-white rounded-2xl p-2 shadow-md shrink-0"
+            className="h-12 sm:h-14 w-auto bg-white rounded-2xl px-3.5 py-2 shadow-md shrink-0 object-contain"
           />
         </div>
       </div>

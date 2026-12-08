@@ -46,7 +46,7 @@ export const LoginPage: React.FC = () => {
     <div className="max-w-md mx-auto py-8 sm:py-12 px-4 space-y-6">
       <div className="text-center space-y-2">
         <Link to="/" className="inline-block">
-          <img src="/beliin-logo-dummy.svg" alt="BeliIn" className="h-10 w-auto mx-auto" />
+          <img src="/brand/BeliIn.png" alt="BeliIn" className="h-12 sm:h-14 w-auto mx-auto object-contain" />
         </Link>
         <h1 className="text-2xl font-extrabold text-ink-primary tracking-tight">
           Masuk ke Akun BeliIn

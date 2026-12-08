@@ -16,7 +16,6 @@ import {
   TrendingUp,
   Clock,
   Sparkles,
-  ShoppingBag,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useCartStore } from '../../store/cartStore';
@@ -328,8 +327,12 @@ export const Navbar: React.FC = () => {
                 className="flex items-center gap-2.5 shrink-0 group"
                 aria-label="Beranda BeliIn"
               >
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white text-[#2563EB] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-                  <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.3]" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                  <img
+                    src="/brand/BeliinFavicon.png"
+                    alt="BeliIn"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
                 <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
                   BeliIn
@@ -523,8 +526,12 @@ export const Navbar: React.FC = () => {
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="flex items-center gap-2"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-white text-[#2563EB] flex items-center justify-center">
-                    <ShoppingBag className="w-4 h-4 stroke-[2.3]" />
+                  <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center">
+                    <img
+                      src="/brand/BeliinFavicon.png"
+                      alt="BeliIn"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                   <span className="text-lg font-extrabold">BeliIn</span>
                 </Link>

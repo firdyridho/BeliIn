@@ -509,7 +509,7 @@ export const ProductDetailPage: React.FC = () => {
           <div className="p-4 sm:p-5 bg-anterin-50/60 border border-anterin-200/80 rounded-2xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <img src="/anterin-logo-dummy.svg" alt="AnterIn" className="h-4 w-auto" />
+                <img src="/brand/AnterIn.png" alt="AnterIn" className="h-6 w-auto object-contain" />
                 <span className="text-xs font-bold text-anterin-900">
                   Simulasi Ongkos Kirim AnterIn Express
                 </span>
