@@ -13,6 +13,8 @@ export interface AddressPayload {
   district?: string;
   village?: string;
   postal_code: string;
+  latitude?: number | null;
+  longitude?: number | null;
   is_default?: boolean;
 }
 

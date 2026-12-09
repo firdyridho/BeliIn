@@ -90,6 +90,8 @@ interface CourierRouteMapProps {
   originCity?: string | null;
   destinationCity?: string | null;
   destinationAddress?: string | null;
+  destinationLat?: number | null;
+  destinationLng?: number | null;
   recipientName?: string | null;
   status?: string;
   trackingNumber?: string;
@@ -101,6 +103,8 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
   originCity,
   destinationCity,
   destinationAddress,
+  destinationLat,
+  destinationLng,
   recipientName,
   status = 'pending_pickup',
   trackingNumber,
@@ -113,10 +117,23 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
   const [tileError, setTileError] = useState(false);
 
   const origin = useMemo(() => resolveCityCoords(originCity || 'Jakarta Pusat', 0), [originCity]);
-  const destination = useMemo(
-    () => resolveCityCoords(destinationCity || 'Jakarta Selatan', 1),
-    [destinationCity]
-  );
+  const destination = useMemo(() => {
+    if (
+      destinationLat !== undefined &&
+      destinationLat !== null &&
+      destinationLng !== undefined &&
+      destinationLng !== null &&
+      !Number.isNaN(Number(destinationLat)) &&
+      !Number.isNaN(Number(destinationLng))
+    ) {
+      return {
+        lat: Number(destinationLat),
+        lng: Number(destinationLng),
+        label: destinationCity || 'Titik Lokasi Pembeli',
+      };
+    }
+    return resolveCityCoords(destinationCity || 'Jakarta Selatan', 1);
+  }, [destinationCity, destinationLat, destinationLng]);
 
   // Midpoint / courier progress along route
   const progressRatio = useMemo(() => {
@@ -239,12 +256,20 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
   }, [origin, effectiveDest, courierCoords, status]);
 
   const googleMapsUrl = useMemo(() => {
+    if (
+      destinationLat !== undefined &&
+      destinationLat !== null &&
+      destinationLng !== undefined &&
+      destinationLng !== null
+    ) {
+      return `https://www.google.com/maps/dir/?api=1&destination=${Number(destinationLat)},${Number(destinationLng)}`;
+    }
     const query = [destinationAddress, destinationCity].filter(Boolean).join(', ');
     if (query) {
       return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
     }
     return `https://www.google.com/maps/search/?api=1&query=${effectiveDest.lat},${effectiveDest.lng}`;
-  }, [destinationAddress, destinationCity, effectiveDest]);
+  }, [destinationLat, destinationLng, destinationAddress, destinationCity, effectiveDest]);
 
   const handleCopyAddress = () => {
     const text = [recipientName, destinationAddress, destinationCity].filter(Boolean).join(' - ');

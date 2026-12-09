@@ -37,6 +37,8 @@ export interface UserAddress {
   district?: string;
   village?: string | null;
   postal_code: string;
+  latitude?: number | null;
+  longitude?: number | null;
   is_default: boolean;
 }
 

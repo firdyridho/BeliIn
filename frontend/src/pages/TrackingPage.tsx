@@ -222,6 +222,8 @@ export const TrackingPage: React.FC = () => {
               originCity={(shipment as any).origin?.city || 'Jakarta'}
               destinationCity={(shipment as any).destination?.city || shipment.recipient_address}
               destinationAddress={(shipment as any).destination?.address_line || shipment.recipient_address}
+              destinationLat={(shipment as any).destination?.latitude}
+              destinationLng={(shipment as any).destination?.longitude}
               recipientName={(shipment as any).destination?.recipient_name || shipment.recipient_name}
               status={shipment.status}
               trackingNumber={shipment.tracking_number}

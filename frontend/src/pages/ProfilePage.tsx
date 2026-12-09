@@ -21,7 +21,8 @@ import QRCode from 'qrcode';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../store/authStore';
 import { UserAddress } from '../types';
-import { Button, ConfirmDialog, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
+import { AddressFormModal } from '../components/common/AddressFormModal';
+import { Button, ConfirmDialog, EmptyState, Skeleton, useToast, cn } from '../components/ui';
 
 type ProfileTab = 'profile' | 'addresses' | 'security';
 
@@ -50,18 +51,7 @@ export const ProfilePage: React.FC = () => {
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState<UserAddress | null>(null);
   const [deletingAddress, setDeletingAddress] = useState<UserAddress | null>(null);
-  const [savingAddress, setSavingAddress] = useState(false);
   const [deletingBusy, setDeletingBusy] = useState(false);
-
-  const [recipientName, setRecipientName] = useState('');
-  const [addrPhone, setAddrPhone] = useState('');
-  const [province, setProvince] = useState('DKI Jakarta');
-  const [city, setCity] = useState('Jakarta Selatan');
-  const [district, setDistrict] = useState('Kebayoran Baru');
-  const [village, setVillage] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [addressLine, setAddressLine] = useState('');
-  const [isDefault, setIsDefault] = useState(false);
 
   // 2FA Authenticator state
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
@@ -156,63 +146,12 @@ export const ProfilePage: React.FC = () => {
 
   const handleOpenCreateAddress = () => {
     setEditingAddress(null);
-    setRecipientName(user?.name || '');
-    setAddrPhone(user?.phone || '');
-    setProvince('DKI Jakarta');
-    setCity('Jakarta Selatan');
-    setDistrict('');
-    setVillage('');
-    setPostalCode('');
-    setAddressLine('');
-    setIsDefault(addresses.length === 0);
     setAddressModalOpen(true);
   };
 
   const handleOpenEditAddress = (addr: UserAddress) => {
     setEditingAddress(addr);
-    setRecipientName(addr.recipient_name || addr.receiver_name || '');
-    setAddrPhone(addr.phone || addr.phone_number || '');
-    setProvince(addr.province || 'DKI Jakarta');
-    setCity(addr.city || '');
-    setDistrict(addr.district || '');
-    setVillage(addr.village || '');
-    setPostalCode(addr.postal_code || '');
-    setAddressLine(addr.address_line || addr.full_address || '');
-    setIsDefault(!!addr.is_default);
     setAddressModalOpen(true);
-  };
-
-  const handleSaveAddress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingAddress(true);
-    try {
-      const payload = {
-        recipient_name: recipientName.trim(),
-        phone: addrPhone.trim(),
-        province: province.trim(),
-        city: city.trim(),
-        district: district.trim() || '-',
-        village: village.trim() || undefined,
-        postal_code: postalCode.trim(),
-        address_line: addressLine.trim(),
-        is_default: isDefault,
-      };
-      if (editingAddress) {
-        await authApi.updateAddress(editingAddress.id, payload);
-        toast.success('Alamat berhasil diperbarui.');
-      } else {
-        await authApi.createAddress(payload);
-        toast.success('Alamat baru berhasil disimpan.');
-      }
-      setAddressModalOpen(false);
-      await loadData();
-    } catch (err: any) {
-      const apiErrors = err.response?.data?.errors;
-      const firstErr = apiErrors ? Object.values(apiErrors).flat()[0] : null;
-      toast.error(String(firstErr || err.response?.data?.message || 'Gagal menyimpan alamat.'));
-    } finally {
-      setSavingAddress(false);
-    }
   };
 
   const handleSetDefault = async (addr: UserAddress) => {
@@ -752,6 +691,15 @@ export const ProfilePage: React.FC = () => {
                         .filter(Boolean)
                         .join(', ')}
                     </p>
+                    {addr.latitude !== null &&
+                      addr.latitude !== undefined &&
+                      addr.longitude !== null &&
+                      addr.longitude !== undefined && (
+                        <p className="text-[10px] font-mono text-emerald-700 inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3" />
+                          Pin Peta: {Number(addr.latitude).toFixed(5)}, {Number(addr.longitude).toFixed(5)}
+                        </p>
+                      )}
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -795,140 +743,16 @@ export const ProfilePage: React.FC = () => {
         </div>
       )}
 
-      {/* Address Modal */}
-      <Modal
+      <AddressFormModal
         isOpen={addressModalOpen}
         onClose={() => setAddressModalOpen(false)}
-        size="lg"
-        title={editingAddress ? 'Edit Alamat Pengiriman' : 'Tambah Alamat Baru'}
-      >
-        <form onSubmit={handleSaveAddress} className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                Nama Penerima <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                No. Handphone Penerima <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="tel"
-                required
-                value={addrPhone}
-                onChange={(e) => setAddrPhone(e.target.value)}
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                Provinsi <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={province}
-                onChange={(e) => setProvince(e.target.value)}
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                Kota / Kabupaten <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                Kecamatan <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={district}
-                onChange={(e) => setDistrict(e.target.value)}
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                Kelurahan (Opsional)
-              </label>
-              <input
-                type="text"
-                value={village}
-                onChange={(e) => setVillage(e.target.value)}
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-ink-primary block mb-1">
-                Kode Pos <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
-                placeholder="12190"
-                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-ink-primary block mb-1">
-              Alamat Lengkap (Jalan, No. Rumah, Patokan) <span className="text-rose-500">*</span>
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={addressLine}
-              onChange={(e) => setAddressLine(e.target.value)}
-              className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-            />
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-primary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isDefault}
-              onChange={(e) => setIsDefault(e.target.checked)}
-              className="rounded text-brand-600"
-            />
-            <span>Jadikan sebagai alamat utama pengiriman</span>
-          </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setAddressModalOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" size="sm" isLoading={savingAddress}>
-              Simpan Alamat
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        editingAddress={editingAddress}
+        defaultRecipientName={user?.name || ''}
+        defaultPhone={user?.phone || ''}
+        onSaved={async () => {
+          await loadData();
+        }}
+      />
 
       <ConfirmDialog
         isOpen={!!deletingAddress}

@@ -95,6 +95,8 @@ class CheckoutService
                     'district' => $address->district,
                     'village' => $address->village,
                     'postal_code' => $address->postal_code,
+                    'latitude' => $address->latitude ? (float) $address->latitude : null,
+                    'longitude' => $address->longitude ? (float) $address->longitude : null,
                 ],
                 'subtotal_amount' => $overallSubtotal,
                 'discount_amount' => $discountAmount,

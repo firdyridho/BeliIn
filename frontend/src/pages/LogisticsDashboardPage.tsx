@@ -612,6 +612,8 @@ export const LogisticsDashboardPage: React.FC = () => {
                               activeSh.destination?.address_line ||
                               activeSh.destination?.full_address
                             }
+                            destinationLat={activeSh.destination?.latitude}
+                            destinationLng={activeSh.destination?.longitude}
                             recipientName={
                               activeSh.destination?.recipient_name ||
                               activeSh.destination?.receiver_name
@@ -872,6 +874,8 @@ export const LogisticsDashboardPage: React.FC = () => {
               mapModalTarget.destination?.address_line ||
               mapModalTarget.destination?.full_address
             }
+            destinationLat={mapModalTarget.destination?.latitude}
+            destinationLng={mapModalTarget.destination?.longitude}
             recipientName={
               mapModalTarget.destination?.recipient_name ||
               mapModalTarget.destination?.receiver_name

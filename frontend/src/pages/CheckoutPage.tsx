@@ -19,26 +19,18 @@ import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { UserAddress, ShippingServiceOption, CartItem } from '../types';
 import { formatRupiah } from '../utils/formatters';
-import { Button, Input, Modal, Skeleton, Textarea, useToast, cn } from '../components/ui';
+import { AddressFormModal } from '../components/common/AddressFormModal';
+import { Button, Skeleton, useToast, cn } from '../components/ui';
 
 export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
   const { cart, fetchCart } = useCartStore();
   const toast = useToast();
 
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [showAddressForm, setShowAddressForm] = useState(false);
-  const [savingAddress, setSavingAddress] = useState(false);
-  const [newAddress, setNewAddress] = useState({
-    receiver_name: '',
-    phone_number: '',
-    city: 'Jakarta Selatan',
-    postal_code: '12950',
-    full_address: '',
-    is_default: true,
-  });
 
   const [storeRates, setStoreRates] = useState<Record<number, ShippingServiceOption[]>>({});
   const [loadingRates, setLoadingRates] = useState(false);
@@ -143,31 +135,6 @@ export const CheckoutPage: React.FC = () => {
       loadRatesForStores();
     }
   }, [selectedAddressId, items.length]);
-
-  const handleCreateAddress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingAddress(true);
-    try {
-      const res = await authApi.createAddress(newAddress);
-      const created = res.data;
-      setAddresses((prev) => [...prev, created]);
-      setSelectedAddressId(created.id);
-      setShowAddressForm(false);
-      setNewAddress({
-        receiver_name: '',
-        phone_number: '',
-        city: 'Jakarta Selatan',
-        postal_code: '12950',
-        full_address: '',
-        is_default: false,
-      });
-      toast.success('Alamat pengiriman baru berhasil disimpan.');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Gagal menyimpan alamat.');
-    } finally {
-      setSavingAddress(false);
-    }
-  };
 
   const calculateSubtotal = () => {
     return items.reduce((sum, item) => {
@@ -374,10 +341,23 @@ export const CheckoutPage: React.FC = () => {
                         {isSelected && <CheckCircle2 className="w-4 h-4 text-brand-600 shrink-0" />}
                       </div>
                       <p className="text-ink-secondary leading-relaxed line-clamp-2">
-                        {addr.full_address}
+                        {addr.address_line || addr.full_address}
                       </p>
-                      <p className="text-ink-muted mt-1.5">
-                        {addr.phone_number} • Kodepos: {addr.postal_code}
+                      <p className="text-ink-muted mt-1">
+                        {[addr.village, addr.district, addr.city, addr.province, addr.postal_code]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                      <p className="text-ink-muted mt-0.5 flex items-center justify-between gap-2">
+                        <span>{addr.phone || addr.phone_number}</span>
+                        {addr.latitude !== null &&
+                          addr.latitude !== undefined &&
+                          addr.longitude !== null &&
+                          addr.longitude !== undefined && (
+                            <span className="text-[10px] font-mono text-emerald-700">
+                              Pin Peta Aktif
+                            </span>
+                          )}
                       </p>
                     </button>
                   );
@@ -641,68 +621,17 @@ export const CheckoutPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Add New Address Modal */}
-      <Modal
+      {/* Add New Address Modal with Interactive Map & Auto-Fill */}
+      <AddressFormModal
         isOpen={showAddressForm}
         onClose={() => setShowAddressForm(false)}
-        title="Tambah Alamat Pengiriman"
-        description="Pastikan detail alamat lengkap agar kurir AnterIn mudah menemukan lokasi."
-        size="md"
-      >
-        <form onSubmit={handleCreateAddress} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input
-              label="Nama Penerima"
-              requiredMark
-              required
-              value={newAddress.receiver_name}
-              onChange={(e) => setNewAddress({ ...newAddress, receiver_name: e.target.value })}
-              placeholder="Contoh: Budi Santoso"
-            />
-            <Input
-              label="No. Handphone"
-              requiredMark
-              required
-              value={newAddress.phone_number}
-              onChange={(e) => setNewAddress({ ...newAddress, phone_number: e.target.value })}
-              placeholder="08123456789"
-            />
-            <Input
-              label="Kota / Kabupaten"
-              requiredMark
-              required
-              value={newAddress.city}
-              onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
-            />
-            <Input
-              label="Kode Pos"
-              requiredMark
-              required
-              value={newAddress.postal_code}
-              onChange={(e) => setNewAddress({ ...newAddress, postal_code: e.target.value })}
-            />
-          </div>
-
-          <Textarea
-            label="Alamat Lengkap (Jalan, RT/RW, No. Rumah)"
-            requiredMark
-            required
-            rows={3}
-            value={newAddress.full_address}
-            onChange={(e) => setNewAddress({ ...newAddress, full_address: e.target.value })}
-            placeholder="Jl. Sudirman No. 12, Kebayoran Baru..."
-          />
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" size="sm" onClick={() => setShowAddressForm(false)}>
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" size="sm" isLoading={savingAddress}>
-              Simpan Alamat
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        defaultRecipientName={user?.name || ''}
+        defaultPhone={user?.phone || ''}
+        onSaved={(created) => {
+          setAddresses((prev) => [...prev, created]);
+          setSelectedAddressId(created.id);
+        }}
+      />
     </div>
   );
 };
