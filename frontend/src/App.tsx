@@ -18,6 +18,7 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SellerDashboardPage } from './pages/SellerDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { LogisticsDashboardPage } from './pages/LogisticsDashboardPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -43,6 +44,7 @@ const AppShell: React.FC = () => {
   const isStandaloneRoute =
     pathname.startsWith('/seller') ||
     pathname.startsWith('/admin') ||
+    pathname.startsWith('/logistics') ||
     pathname === '/login' ||
     pathname === '/register';
 
@@ -55,6 +57,8 @@ const AppShell: React.FC = () => {
         <Route path="/seller/*" element={<SellerDashboardPage />} />
         <Route path="/admin" element={<AdminDashboardPage />} />
         <Route path="/admin/*" element={<AdminDashboardPage />} />
+        <Route path="/logistics" element={<LogisticsDashboardPage />} />
+        <Route path="/logistics/*" element={<LogisticsDashboardPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );

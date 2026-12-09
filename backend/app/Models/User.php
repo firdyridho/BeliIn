@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Modules\Auth\Models\Role;
 use App\Modules\Auth\Models\UserAddress;
 use App\Modules\Seller\Models\Seller;
+use App\Modules\Shipping\Models\Shipment;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -61,6 +62,11 @@ class User extends Authenticatable
     public function cart(): HasOne
     {
         return $this->hasOne(\App\Modules\Order\Models\Cart::class);
+    }
+
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(Shipment::class, 'courier_id');
     }
 
     public function hasRole(string $slug): bool

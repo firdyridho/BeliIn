@@ -2,6 +2,7 @@
 
 namespace App\Modules\Shipping\Models;
 
+use App\Models\User;
 use App\Modules\Order\Models\SellerOrder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ class Shipment extends Model
 
     protected $fillable = [
         'seller_order_id',
+        'courier_id',
         'shipping_provider_id',
         'shipping_service_id',
         'tracking_number',
@@ -24,8 +26,11 @@ class Shipment extends Model
         'buyer_shipping_amount',
         'provider_cost_amount',
         'weight_gram',
+        'assigned_at',
         'shipped_at',
         'delivered_at',
+        'delivery_proof_note',
+        'delivery_proof_image',
     ];
 
     protected function casts(): array
@@ -37,9 +42,15 @@ class Shipment extends Model
             'buyer_shipping_amount' => 'integer',
             'provider_cost_amount' => 'integer',
             'weight_gram' => 'integer',
+            'assigned_at' => 'datetime',
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',
         ];
+    }
+
+    public function courier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'courier_id');
     }
 
     public function sellerOrder(): BelongsTo

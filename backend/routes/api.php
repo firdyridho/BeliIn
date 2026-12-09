@@ -17,6 +17,7 @@ use App\Modules\Seller\Http\Controllers\AdminSellerReviewController;
 use App\Modules\Seller\Http\Controllers\SellerApplicationController;
 use App\Modules\Seller\Http\Controllers\SellerFinanceController;
 use App\Modules\Seller\Http\Controllers\SellerStoreController;
+use App\Modules\Shipping\Http\Controllers\LogisticsController;
 use App\Modules\Shipping\Http\Controllers\ShipmentController;
 use App\Modules\Shipping\Http\Controllers\ShippingRateController;
 use Illuminate\Support\Facades\Route;
@@ -138,4 +139,15 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
     Route::get('/seller-applications', [AdminSellerReviewController::class, 'index']);
     Route::post('/seller-applications/{id}/approve', [AdminSellerReviewController::class, 'approve']);
     Route::post('/seller-applications/{id}/reject', [AdminSellerReviewController::class, 'reject']);
+});
+
+// AnterIn Logistics Operator & Courier Routes
+Route::prefix('logistics')->middleware(['auth:sanctum', 'role:anterin_operator,courier,admin'])->group(function () {
+    Route::get('/overview', [LogisticsController::class, 'overview']);
+    Route::get('/shipments', [LogisticsController::class, 'shipments']);
+    Route::post('/shipments/{id}/events', [LogisticsController::class, 'updateShipmentStatus']);
+    Route::post('/media/upload', [LogisticsController::class, 'uploadProof']);
+
+    Route::post('/shipments/{id}/assign', [LogisticsController::class, 'assignCourier'])
+        ->middleware('role:anterin_operator,admin');
 });

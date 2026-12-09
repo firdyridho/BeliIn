@@ -292,6 +292,20 @@ export const Navbar: React.FC = () => {
                         </Link>
                       )}
 
+                      {(user.roles?.includes('anterin_operator') ||
+                        user.roles?.includes('courier') ||
+                        user.roles?.includes('admin')) && (
+                        <Link
+                          to="/logistics"
+                          role="menuitem"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                        >
+                          <Truck className="w-4 h-4 text-rose-600" />
+                          Panel AnterIn
+                        </Link>
+                      )}
+
                       <Link
                         to="/tracking"
                         role="menuitem"
@@ -718,6 +732,25 @@ export const Navbar: React.FC = () => {
                     Admin Panel
                   </Link>
                 )}
+
+                {isAuthenticated &&
+                  (user?.roles?.includes('anterin_operator') ||
+                    user?.roles?.includes('courier') ||
+                    user?.roles?.includes('admin')) && (
+                    <Link
+                      to="/logistics"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={cn(
+                        'flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors',
+                        isActivePath('/logistics')
+                          ? 'bg-rose-600 text-white'
+                          : 'text-slate-800 hover:bg-rose-50'
+                      )}
+                    >
+                      <Truck className="w-4 h-4 text-rose-600" />
+                      Panel AnterIn
+                    </Link>
+                  )}
               </div>
             </div>
 
