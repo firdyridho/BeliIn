@@ -17,6 +17,8 @@ class UserResource extends JsonResource
             'status' => $this->status,
             'email_verified' => $this->email_verified_at !== null,
             'phone_verified' => $this->phone_verified_at !== null,
+            'two_factor_enabled' => $this->hasTwoFactorEnabled(),
+            'two_factor_enabled_at' => $this->two_factor_enabled_at?->toISOString(),
             'roles' => $this->roles ? $this->roles->pluck('slug') : [],
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

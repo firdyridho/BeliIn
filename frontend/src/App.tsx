@@ -76,7 +76,7 @@ const AppShell: React.FC = () => {
   return (
     <div className="flex flex-col min-h-screen bg-surface-bg text-ink-primary font-sans antialiased selection:bg-brand-600 selection:text-white">
       <Navbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16 md:pb-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-24 md:pb-8">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/catalog" element={<CatalogPage />} />

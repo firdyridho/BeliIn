@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -7,12 +7,12 @@ import {
   Scale,
   ArrowLeft,
   LogOut,
-  Menu,
-  X,
   Search,
   ShieldCheck,
 } from 'lucide-react';
 import { User } from '../../types';
+import { BrandLogo } from '../common/BrandLogo';
+import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
 export type ModerationSection = 'overview' | 'products' | 'reviews' | 'disputes';
@@ -57,8 +57,6 @@ export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
   onLogout,
   children,
 }) => {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   const navItems: Array<{
     id: ModerationSection;
     label: string;
@@ -78,18 +76,13 @@ export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
 
   const handleSelect = (section: ModerationSection) => {
     onSelectSection(section);
-    setMobileOpen(false);
   };
 
   const renderSidebar = () => (
     <div className="flex flex-col h-full bg-white border-r border-slate-200/90">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center min-w-0">
-          <img
-            src="/brand/BeliIn.png"
-            alt="BeliIn"
-            className="h-8 w-auto object-contain shrink-0"
-          />
+          <BrandLogo brand="beliin" tone="indigo" heightClass="h-8" />
         </Link>
         <span className="px-2 py-0.5 rounded-md bg-indigo-700 text-white text-[10px] font-bold uppercase tracking-wider shrink-0">
           Moderator
@@ -178,38 +171,13 @@ export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
         {renderSidebar()}
       </aside>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Tutup menu moderasi"
-              className="absolute top-3 right-3 p-1.5 rounded-lg bg-slate-100 text-slate-600"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            {renderSidebar()}
-          </div>
-        </div>
-      )}
-
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-4 sm:px-6 lg:px-8 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileOpen(true)}
-                aria-label="Buka menu moderasi"
-                className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
+              <Link to="/" className="lg:hidden shrink-0">
+                <BrandLogo brand="beliin" tone="indigo" heightClass="h-7" />
+              </Link>
               <div className="min-w-0">
                 <h1 className="text-base sm:text-lg font-extrabold text-ink-primary truncate">
                   {meta.title}
@@ -233,10 +201,20 @@ export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>
+
+      <WorkspaceMobileBottomNav
+        items={navItems}
+        activeId={activeSection}
+        onSelect={(id) => handleSelect(id as ModerationSection)}
+        onLogout={onLogout}
+        accentClass="text-indigo-700"
+        accentBgClass="bg-indigo-50"
+        maxDirectTabs={4}
+      />
     </div>
   );
 };

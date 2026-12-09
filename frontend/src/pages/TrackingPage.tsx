@@ -4,6 +4,7 @@ import { Truck, Search, Send, AlertCircle, Clock } from 'lucide-react';
 import { trackingApi } from '../api/tracking';
 import { Shipment } from '../types';
 import { TrackingTimeline } from '../components/tracking/TrackingTimeline';
+import { CourierRouteMap } from '../components/logistics/CourierRouteMap';
 import { Button, Skeleton, useToast } from '../components/ui';
 
 const RECENT_AWB_KEY = 'beliin_recent_awbs';
@@ -213,6 +214,21 @@ export const TrackingPage: React.FC = () => {
       {/* Shipment Details & Timeline */}
       {!loading && shipment && (
         <div className="space-y-6 animate-fade-in">
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-3">
+            <h2 className="text-sm font-extrabold text-ink-primary">
+              Peta Rute &amp; Estimasi Pengiriman AnterIn
+            </h2>
+            <CourierRouteMap
+              originCity={(shipment as any).origin?.city || 'Jakarta'}
+              destinationCity={(shipment as any).destination?.city || shipment.recipient_address}
+              destinationAddress={(shipment as any).destination?.address_line || shipment.recipient_address}
+              recipientName={(shipment as any).destination?.recipient_name || shipment.recipient_name}
+              status={shipment.status}
+              trackingNumber={shipment.tracking_number}
+              heightClass="h-64"
+            />
+          </div>
+
           <TrackingTimeline shipment={shipment} />
 
           {/* Simulation Controls for testing courier events */}

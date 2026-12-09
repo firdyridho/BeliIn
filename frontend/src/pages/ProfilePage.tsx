@@ -13,13 +13,17 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
+  KeyRound,
+  Copy,
+  Smartphone,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../store/authStore';
 import { UserAddress } from '../types';
 import { Button, ConfirmDialog, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
-type ProfileTab = 'profile' | 'addresses';
+type ProfileTab = 'profile' | 'addresses' | 'security';
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
@@ -59,12 +63,23 @@ export const ProfilePage: React.FC = () => {
   const [addressLine, setAddressLine] = useState('');
   const [isDefault, setIsDefault] = useState(false);
 
+  // 2FA Authenticator state
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [recoveryRemaining, setRecoveryRemaining] = useState(0);
+  const [setupSecret, setSetupSecret] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [setupOtpCode, setSetupOtpCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [disablePassword, setDisablePassword] = useState('');
+  const [busy2fa, setBusy2fa] = useState(false);
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const [meRes, addrRes] = await Promise.allSettled([
+      const [meRes, addrRes, twoFaRes] = await Promise.allSettled([
         authApi.getMe(),
         authApi.getAddresses(),
+        authApi.getTwoFactorStatus(),
       ]);
 
       if (meRes.status === 'fulfilled' && meRes.value.data) {
@@ -75,6 +90,11 @@ export const ProfilePage: React.FC = () => {
 
       if (addrRes.status === 'fulfilled') {
         setAddresses(addrRes.value.data || []);
+      }
+
+      if (twoFaRes.status === 'fulfilled' && twoFaRes.value.data) {
+        setTwoFactorEnabled(twoFaRes.value.data.enabled);
+        setRecoveryRemaining(twoFaRes.value.data.recovery_codes_remaining || 0);
       }
     } finally {
       setLoading(false);
@@ -295,9 +315,254 @@ export const ProfilePage: React.FC = () => {
           <MapPin className="w-3.5 h-3.5" />
           <span>Buku Alamat ({addresses.length})</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('security')}
+          className={cn(
+            'px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all',
+            activeTab === 'security'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-ink-secondary hover:bg-slate-100'
+          )}
+        >
+          <KeyRound className="w-3.5 h-3.5" />
+          <span>2FA Authenticator</span>
+        </button>
       </div>
 
-      {activeTab === 'profile' ? (
+      {activeTab === 'security' ? (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 shadow-card space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
+            <div className="space-y-1">
+              <h2 className="text-base font-extrabold text-ink-primary flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-brand-600" />
+                Autentikasi Dua Faktor (2FA Authenticator)
+              </h2>
+              <p className="text-xs text-ink-secondary max-w-xl leading-relaxed">
+                Tambahkan lapisan keamanan ekstra menggunakan Google Authenticator, Authy, atau Microsoft Authenticator saat masuk ke akun BeliIn.
+              </p>
+            </div>
+            <span
+              className={cn(
+                'px-3 py-1 rounded-lg text-xs font-bold border',
+                twoFactorEnabled
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              )}
+            >
+              {twoFactorEnabled ? '2FA Aktif' : 'Belum Aktif'}
+            </span>
+          </div>
+
+          {!twoFactorEnabled && !setupSecret && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 text-xs text-ink-secondary space-y-1.5">
+                <p className="font-bold text-ink-primary">Perlindungan Brute-Force &amp; 2FA</p>
+                <p>
+                  Akun Anda sudah dilindungi pembatasan percobaan login otomatis (maksimal 5 gagal per 15 menit). Mengaktifkan 2FA memastikan login tetap terlindungi meski kata sandi bocor.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                isLoading={busy2fa}
+                leftIcon={<KeyRound className="w-4 h-4" />}
+                onClick={async () => {
+                  setBusy2fa(true);
+                  try {
+                    const res = await authApi.setupTwoFactor();
+                    setSetupSecret(res.data.secret);
+                    const url = await QRCode.toDataURL(res.data.otpauth_uri, {
+                      width: 220,
+                      margin: 2,
+                    });
+                    setQrDataUrl(url);
+                    setRecoveryCodes([]);
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.message || 'Gagal menyiapkan 2FA.');
+                  } finally {
+                    setBusy2fa(false);
+                  }
+                }}
+              >
+                Mulai Setup 2FA Authenticator
+              </Button>
+            </div>
+          )}
+
+          {!twoFactorEnabled && setupSecret && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col items-center text-center space-y-3">
+                <p className="text-xs font-bold text-ink-primary">
+                  1. Scan QR Code dengan Authenticator
+                </p>
+                {qrDataUrl && (
+                  <img
+                    src={qrDataUrl}
+                    alt="QR Code 2FA Authenticator"
+                    className="w-44 h-44 rounded-xl border border-slate-200 bg-white p-2"
+                  />
+                )}
+                <div className="w-full space-y-1">
+                  <span className="text-[11px] text-ink-secondary block">
+                    Atau masukkan kode manual:
+                  </span>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <code className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-mono font-bold text-ink-primary break-all">
+                      {setupSecret}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(setupSecret);
+                        toast.success('Secret key 2FA disalin.');
+                      }}
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600"
+                      aria-label="Salin secret key"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy2fa(true);
+                  try {
+                    const res = await authApi.enableTwoFactor(setupOtpCode.trim());
+                    setTwoFactorEnabled(true);
+                    setRecoveryCodes(res.data.recovery_codes || []);
+                    setRecoveryRemaining(res.data.recovery_codes?.length || 8);
+                    setSetupSecret('');
+                    setQrDataUrl('');
+                    setSetupOtpCode('');
+                    if (res.data.user) setUser(res.data.user);
+                    toast.success('2FA Authenticator berhasil diaktifkan!');
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.message || 'Kode 6 digit tidak valid.');
+                  } finally {
+                    setBusy2fa(false);
+                  }
+                }}
+                className="space-y-4 p-5 rounded-2xl border border-slate-200 bg-white"
+              >
+                <p className="text-xs font-bold text-ink-primary">
+                  2. Masukkan Kode 6 Digit dari Aplikasi
+                </p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  value={setupOtpCode}
+                  onChange={(e) => setSetupOtpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Contoh: 123456"
+                  className="w-full p-3 text-center text-lg font-mono font-extrabold tracking-[0.35em] rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    onClick={() => {
+                      setSetupSecret('');
+                      setQrDataUrl('');
+                      setSetupOtpCode('');
+                    }}
+                  >
+                    Batal
+                  </Button>
+                  <Button type="submit" variant="primary" size="md" fullWidth isLoading={busy2fa}>
+                    Verifikasi &amp; Aktifkan
+                  </Button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {recoveryCodes.length > 0 && (
+            <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-amber-950">
+                    Simpan Recovery Codes Darurat Ini!
+                  </p>
+                  <p className="text-[11px] text-amber-800">
+                    Gunakan salah satu kode di bawah jika ponsel Anda hilang. Kode hanya tampil satu kali ini.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  leftIcon={<Copy className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    navigator.clipboard.writeText(recoveryCodes.join('\n'));
+                    toast.success('Semua recovery code disalin.');
+                  }}
+                >
+                  Salin Semua
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {recoveryCodes.map((rc) => (
+                  <code
+                    key={rc}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-amber-200 text-center text-xs font-mono font-bold text-ink-primary"
+                  >
+                    {rc}
+                  </code>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {twoFactorEnabled && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900">
+                2FA Authenticator aktif melindungi akun Anda. Sisa recovery code tersimpan:{' '}
+                <strong>{recoveryRemaining}</strong> kode.
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy2fa(true);
+                  try {
+                    const res = await authApi.disableTwoFactor(disablePassword);
+                    setTwoFactorEnabled(false);
+                    setDisablePassword('');
+                    setRecoveryCodes([]);
+                    if (res.data.user) setUser(res.data.user);
+                    toast.success('2FA Authenticator dinonaktifkan.');
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.message || 'Kata sandi tidak cocok.');
+                  } finally {
+                    setBusy2fa(false);
+                  }
+                }}
+                className="p-4 rounded-2xl border border-rose-200/80 bg-rose-50/40 space-y-3 max-w-md"
+              >
+                <p className="text-xs font-bold text-rose-900">Nonaktifkan 2FA</p>
+                <input
+                  type="password"
+                  required
+                  value={disablePassword}
+                  onChange={(e) => setDisablePassword(e.target.value)}
+                  placeholder="Masukkan kata sandi akun untuk konfirmasi"
+                  className="w-full p-2.5 text-xs rounded-xl border border-rose-200 bg-white focus:outline-none focus:border-rose-500"
+                />
+                <Button type="submit" variant="danger" size="sm" isLoading={busy2fa}>
+                  Nonaktifkan 2FA
+                </Button>
+              </form>
+            </div>
+          )}
+        </div>
+      ) : activeTab === 'profile' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Edit Profile */}
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">

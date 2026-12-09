@@ -17,6 +17,8 @@ export interface User {
   email: string;
   phone?: string;
   status: 'active' | 'suspended';
+  two_factor_enabled?: boolean;
+  two_factor_enabled_at?: string | null;
   roles?: string[];
   created_at: string;
 }

@@ -43,13 +43,18 @@ Route::get('/health', function () {
 
 // Authentication Routes
 Route::prefix('auth')->group(function () {
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:20,1');
+    Route::post('/login/2fa', [AuthController::class, 'verifyTwoFactorLogin'])->middleware('throttle:15,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::put('/profile', [AuthController::class, 'updateProfile']);
         Route::put('/password', [AuthController::class, 'updatePassword']);
+        Route::get('/2fa/status', [AuthController::class, 'twoFactorStatus']);
+        Route::post('/2fa/setup', [AuthController::class, 'twoFactorSetup']);
+        Route::post('/2fa/enable', [AuthController::class, 'twoFactorEnable']);
+        Route::post('/2fa/disable', [AuthController::class, 'twoFactorDisable']);
         Route::post('/logout', [AuthController::class, 'logout']);
     });
 });

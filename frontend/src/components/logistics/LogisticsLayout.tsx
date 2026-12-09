@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -6,15 +6,16 @@ import {
   Users,
   ArrowLeft,
   LogOut,
-  Menu,
-  X,
   Search,
   MapPin,
+  Map as MapIcon,
 } from 'lucide-react';
 import { User } from '../../types';
+import { BrandLogo } from '../common/BrandLogo';
+import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
-export type LogisticsSection = 'overview' | 'shipments' | 'couriers';
+export type LogisticsSection = 'overview' | 'shipments' | 'map' | 'couriers';
 
 interface LogisticsLayoutProps {
   activeSection: LogisticsSection;
@@ -37,6 +38,10 @@ const SECTION_TITLES: Record<LogisticsSection, { title: string; subtitle: string
     title: 'Daftar Pengiriman',
     subtitle: 'Kelola perjalanan resi, tugaskan kurir, dan unggah bukti pengantaran',
   },
+  map: {
+    title: 'Peta Rute & Navigasi Kurir',
+    subtitle: 'Pantau posisi rute toko → kurir → penerima dan buka navigasi Google Maps',
+  },
   couriers: {
     title: 'Armada Kurir AnterIn',
     subtitle: 'Daftar kurir lapangan beserta beban pengiriman aktif saat ini',
@@ -54,39 +59,35 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
   onLogout,
   children,
 }) => {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   const navItems: Array<{
     id: LogisticsSection;
     label: string;
+    shortLabel?: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
     hidden?: boolean;
   }> = [
-    { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
+    { id: 'overview', label: 'Ringkasan', shortLabel: 'Ringkas', icon: LayoutDashboard },
     {
       id: 'shipments',
       label: isOperator ? 'Semua Pengiriman' : 'Tugas Kurir Saya',
+      shortLabel: 'Paket',
       icon: Truck,
       badge: pendingPickupCount > 0 ? pendingPickupCount : undefined,
     },
-    { id: 'couriers', label: 'Armada Kurir', icon: Users, hidden: !isOperator },
+    { id: 'map', label: 'Peta Rute', shortLabel: 'Peta', icon: MapIcon },
+    { id: 'couriers', label: 'Armada Kurir', shortLabel: 'Kurir', icon: Users, hidden: !isOperator },
   ];
 
   const handleSelect = (section: LogisticsSection) => {
     onSelectSection(section);
-    setMobileOpen(false);
   };
 
   const renderSidebar = () => (
     <div className="flex flex-col h-full bg-white border-r border-slate-200/90">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center min-w-0">
-          <img
-            src="/brand/AnterIn.png"
-            alt="AnterIn"
-            className="h-8 w-auto object-contain shrink-0"
-          />
+          <BrandLogo brand="anterin" tone="original" heightClass="h-8" />
         </Link>
         <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold uppercase tracking-wider shrink-0">
           {isOperator ? 'Operator' : 'Kurir'}
@@ -179,38 +180,13 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
         {renderSidebar()}
       </aside>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] z-10 shadow-elevated">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Tutup menu"
-              className="absolute top-3.5 right-3 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            {renderSidebar()}
-          </div>
-        </div>
-      )}
-
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileOpen(true)}
-                aria-label="Buka menu AnterIn"
-                className="p-2 -ml-1 rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
+              <Link to="/" className="lg:hidden shrink-0">
+                <BrandLogo brand="anterin" tone="original" heightClass="h-7" />
+              </Link>
               <div className="min-w-0">
                 <h1 className="text-base sm:text-lg font-extrabold text-ink-primary truncate">
                   {meta.title}
@@ -221,7 +197,7 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
               </div>
             </div>
 
-            <div className="relative hidden md:block w-64">
+            <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -234,10 +210,20 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>
+
+      <WorkspaceMobileBottomNav
+        items={navItems.filter((i) => !i.hidden)}
+        activeId={activeSection}
+        onSelect={(id) => handleSelect(id as LogisticsSection)}
+        onLogout={onLogout}
+        accentClass="text-rose-600"
+        accentBgClass="bg-rose-50"
+        maxDirectTabs={4}
+      />
     </div>
   );
 };

@@ -13,6 +13,7 @@ import {
   Navigation,
   ExternalLink,
   RefreshCw,
+  Map as MapIcon,
 } from 'lucide-react';
 import {
   logisticsApi,
@@ -23,6 +24,7 @@ import { useAuthStore } from '../store/authStore';
 import { compressImageIfNeeded, resolveMediaUrl } from '../utils/media';
 import { formatDate } from '../utils/formatters';
 import { LogisticsLayout, LogisticsSection } from '../components/logistics/LogisticsLayout';
+import { CourierRouteMap } from '../components/logistics/CourierRouteMap';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Button, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
@@ -76,6 +78,10 @@ export const LogisticsDashboardPage: React.FC = () => {
   const [uploadingProof, setUploadingProof] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
+  // Interactive Map Route Modal & Map Tab Selected Shipment
+  const [mapModalTarget, setMapModalTarget] = useState<any | null>(null);
+  const [selectedMapShipmentId, setSelectedMapShipmentId] = useState<number | null>(null);
+
   const loadLogisticsData = async () => {
     setLoading(true);
     try {
@@ -91,7 +97,11 @@ export const LogisticsDashboardPage: React.FC = () => {
         }
       }
       if (shRes.status === 'fulfilled') {
-        setShipments(shRes.value.data || []);
+        const list = shRes.value.data || [];
+        setShipments(list);
+        if (list.length > 0 && selectedMapShipmentId === null) {
+          setSelectedMapShipmentId(list[0].id);
+        }
       }
     } finally {
       setLoading(false);
@@ -489,6 +499,14 @@ export const LogisticsDashboardPage: React.FC = () => {
                         </Link>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setMapModalTarget(sh)}
+                            leftIcon={<MapIcon className="w-3.5 h-3.5 text-brand-600" />}
+                          >
+                            Peta Rute
+                          </Button>
                           {isOperator && (
                             <Button
                               variant="outline"
@@ -512,6 +530,100 @@ export const LogisticsDashboardPage: React.FC = () => {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= MAP TAB ================= */}
+          {activeSection === 'map' && (
+            <div className="space-y-4">
+              {shipments.length === 0 ? (
+                <EmptyState
+                  icon={<MapIcon className="w-6 h-6" />}
+                  title="Belum Ada Pengiriman untuk Dipetakan"
+                  description="Ketika pesanan siap dikirim atau ditugaskan kepada Anda, rute antar akan tampil di peta ini."
+                />
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  <div className="lg:col-span-4 space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                    {shipments.map((sh) => {
+                      const active = (selectedMapShipmentId ?? shipments[0]?.id) === sh.id;
+                      return (
+                        <button
+                          key={sh.id}
+                          type="button"
+                          onClick={() => setSelectedMapShipmentId(sh.id)}
+                          className={cn(
+                            'w-full text-left p-3.5 rounded-2xl border transition-all space-y-1.5',
+                            active
+                              ? 'bg-rose-50/70 border-rose-500 shadow-xs'
+                              : 'bg-white border-slate-200/90 hover:border-rose-200'
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono font-extrabold text-ink-primary">
+                              {sh.tracking_number}
+                            </span>
+                            <StatusBadge type="shipment" status={sh.status} size="sm" />
+                          </div>
+                          <p className="text-xs font-bold text-ink-primary truncate">
+                            {sh.destination?.recipient_name || sh.destination?.receiver_name || 'Penerima'}
+                          </p>
+                          <p className="text-[11px] text-ink-secondary truncate">
+                            {sh.origin?.city || 'Asal'} → {sh.destination?.city || 'Tujuan'}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="lg:col-span-8">
+                    {(() => {
+                      const activeSh =
+                        shipments.find((s) => s.id === selectedMapShipmentId) || shipments[0];
+                      if (!activeSh) return null;
+                      return (
+                        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                            <div>
+                              <h3 className="text-sm font-extrabold text-ink-primary">
+                                Rute Pengiriman {activeSh.tracking_number}
+                              </h3>
+                              <p className="text-[11px] text-ink-secondary">
+                                Toko: {activeSh.store_name || activeSh.origin?.store_name || '-'}
+                              </p>
+                            </div>
+                            <Button
+                              variant="primary"
+                              size="xs"
+                              onClick={() => handleOpenUpdateStatus(activeSh)}
+                              leftIcon={<MapPin className="w-3.5 h-3.5" />}
+                              className="bg-rose-600 hover:bg-rose-700"
+                            >
+                              Update Status
+                            </Button>
+                          </div>
+
+                          <CourierRouteMap
+                            originCity={activeSh.origin?.city}
+                            destinationCity={activeSh.destination?.city}
+                            destinationAddress={
+                              activeSh.destination?.address_line ||
+                              activeSh.destination?.full_address
+                            }
+                            recipientName={
+                              activeSh.destination?.recipient_name ||
+                              activeSh.destination?.receiver_name
+                            }
+                            status={activeSh.status}
+                            trackingNumber={activeSh.tracking_number}
+                            heightClass="h-80"
+                          />
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
               )}
             </div>
@@ -742,6 +854,33 @@ export const LogisticsDashboardPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Route Map Modal */}
+      <Modal
+        isOpen={!!mapModalTarget}
+        onClose={() => setMapModalTarget(null)}
+        title={`Peta Rute ${mapModalTarget?.tracking_number || ''}`}
+        description={`${mapModalTarget?.origin?.city || 'Asal'} → ${mapModalTarget?.destination?.city || 'Tujuan'}`}
+        size="lg"
+      >
+        {mapModalTarget && (
+          <CourierRouteMap
+            originCity={mapModalTarget.origin?.city}
+            destinationCity={mapModalTarget.destination?.city}
+            destinationAddress={
+              mapModalTarget.destination?.address_line ||
+              mapModalTarget.destination?.full_address
+            }
+            recipientName={
+              mapModalTarget.destination?.recipient_name ||
+              mapModalTarget.destination?.receiver_name
+            }
+            status={mapModalTarget.status}
+            trackingNumber={mapModalTarget.tracking_number}
+            heightClass="h-80"
+          />
+        )}
       </Modal>
     </LogisticsLayout>
   );

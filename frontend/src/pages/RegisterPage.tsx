@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { authApi } from '../api/auth';
 import { useAuthStore } from '../store/authStore';
+import { BrandLogo } from '../components/common/BrandLogo';
 import { Button, useToast, cn } from '../components/ui';
 
 export const RegisterPage: React.FC = () => {
@@ -76,19 +77,24 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-ink-primary font-sans grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Brand Panel (Desktop) */}
-      <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#2563EB] text-white p-10 xl:p-12 flex-col justify-between relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/10 blur-2xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-emerald-400/15 blur-2xl"
-        />
+    <div className="min-h-screen bg-[#F8FAFC] text-ink-primary font-sans flex flex-col lg:grid lg:grid-cols-12">
+      {/* Mobile Top Bar (Unboxed Logo) */}
+      <header className="lg:hidden sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 flex items-center justify-between">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-brand-600"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Beranda</span>
+        </Link>
+        <Link to="/" className="shrink-0">
+          <BrandLogo brand="beliin" tone="original" heightClass="h-7" />
+        </Link>
+      </header>
 
-        <div className="relative z-10">
+      {/* Left Brand Panel (Desktop) */}
+      <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#2563EB] text-white p-10 xl:p-14 flex-col justify-between">
+        <div>
           <Link
             to="/"
             className="inline-flex items-center gap-2 text-xs font-semibold text-blue-100 hover:text-white transition-colors"
@@ -98,10 +104,10 @@ export const RegisterPage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="relative z-10 space-y-6 max-w-md">
-          <div className="inline-block bg-white rounded-2xl px-4 py-2.5 shadow-md">
-            <img src="/brand/BeliIn.png" alt="BeliIn" className="h-9 w-auto object-contain" />
-          </div>
+        <div className="space-y-6 max-w-md">
+          <Link to="/" className="inline-block">
+            <BrandLogo brand="beliin" tone="white" heightClass="h-10" />
+          </Link>
 
           <div className="space-y-3">
             <h2 className="text-3xl font-extrabold tracking-tight leading-snug">
@@ -153,22 +159,8 @@ export const RegisterPage: React.FC = () => {
       </div>
 
       {/* Right Register Form Panel */}
-      <div className="lg:col-span-7 flex flex-col justify-center items-center px-4 py-8 sm:px-8">
+      <div className="flex-1 lg:col-span-7 flex flex-col justify-center items-center px-4 py-6 sm:px-8 sm:py-10">
         <div className="w-full max-w-md space-y-6">
-          {/* Mobile Back & Logo */}
-          <div className="flex items-center justify-between lg:hidden">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-brand-600"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Beranda</span>
-            </Link>
-            <Link to="/">
-              <img src="/brand/BeliIn.png" alt="BeliIn" className="h-9 w-auto object-contain" />
-            </Link>
-          </div>
-
           <div className="space-y-1.5">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary tracking-tight">
               Daftar Akun Baru

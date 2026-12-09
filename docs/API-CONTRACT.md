@@ -597,3 +597,11 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `POST /checkout` (Auth): mendukung field opsional `voucher_code`.
 - `GET/POST /admin/vouchers`, `PATCH /admin/vouchers/{id}/toggle`, `DELETE /admin/vouchers/{id}` (`role:admin`): manajemen voucher promo.
 - `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` (Auth): daftar notifikasi in-app dan penandaan sudah dibaca.
+
+### Security: 2FA Authenticator (TOTP) & Brute-Force Protection
+- `POST /auth/login`: memiliki rate limit (`throttle:20,1`) serta penguncian akun sementara (`429 TOO_MANY_ATTEMPTS`) selama 15 menit setelah 5 kali percobaan login gagal. Jika user mengaktifkan 2FA, mengembalikan `{ requires_2fa: true, challenge_token, email }`.
+- `POST /auth/login/2fa`: verifikasi `{ challenge_token, code }` dengan kode TOTP 6 digit atau recovery code untuk menerbitkan Sanctum token.
+- `GET /auth/2fa/status` (Auth): status aktif 2FA dan jumlah recovery code tersisa.
+- `POST /auth/2fa/setup` (Auth): membuat secret Base32 & `otpauth_uri` untuk aplikasi Authenticator.
+- `POST /auth/2fa/enable` (Auth): validasi `{ code }` 6 digit untuk mengaktifkan 2FA dan menghasilkan 8 recovery codes.
+- `POST /auth/2fa/disable` (Auth): nonaktifkan 2FA dengan konfirmasi `{ password }`.

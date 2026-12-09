@@ -28,7 +28,60 @@ export const authApi = {
       email: data.email || data.login,
       password: data.password,
     };
-    const res = await apiClient.post<ApiResponse<{ user: User; token: string }>>('/auth/login', payload);
+    const res = await apiClient.post<
+      ApiResponse<{
+        requires_2fa?: boolean;
+        challenge_token?: string;
+        email?: string;
+        user?: User;
+        token?: string;
+      }>
+    >('/auth/login', payload);
+    return res.data;
+  },
+
+  async verifyTwoFactorLogin(data: { challenge_token: string; code: string }) {
+    const res = await apiClient.post<
+      ApiResponse<{ user: User; token: string; used_recovery_code?: boolean }>
+    >('/auth/login/2fa', data);
+    return res.data;
+  },
+
+  async getTwoFactorStatus() {
+    const res = await apiClient.get<
+      ApiResponse<{
+        enabled: boolean;
+        enabled_at?: string | null;
+        recovery_codes_remaining: number;
+      }>
+    >('/auth/2fa/status');
+    return res.data;
+  },
+
+  async setupTwoFactor() {
+    const res = await apiClient.post<
+      ApiResponse<{
+        secret: string;
+        otpauth_uri: string;
+        issuer: string;
+        account: string;
+      }>
+    >('/auth/2fa/setup');
+    return res.data;
+  },
+
+  async enableTwoFactor(code: string) {
+    const res = await apiClient.post<
+      ApiResponse<{ user: User; two_factor_enabled: boolean; recovery_codes: string[] }>
+    >('/auth/2fa/enable', { code });
+    return res.data;
+  },
+
+  async disableTwoFactor(password: string) {
+    const res = await apiClient.post<ApiResponse<{ user: User; two_factor_enabled: boolean }>>(
+      '/auth/2fa/disable',
+      { password }
+    );
     return res.data;
   },
 

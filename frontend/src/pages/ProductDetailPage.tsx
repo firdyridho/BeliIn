@@ -15,6 +15,8 @@ import {
   MapPin,
   Star,
   MessageSquare,
+  FileText,
+  Package,
 } from 'lucide-react';
 import { catalogApi } from '../api/catalog';
 import { cartApi } from '../api/cart';
@@ -26,6 +28,7 @@ import { Product, ProductVariant, ShippingServiceOption } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { useWishlist } from '../utils/wishlist';
+import { BrandLogo } from '../components/common/BrandLogo';
 import { Button, Modal, Skeleton, useToast, cn } from '../components/ui';
 
 const ESTIMATOR_CITIES = [
@@ -59,6 +62,7 @@ export const ProductDetailPage: React.FC = () => {
   const [loadingRates, setLoadingRates] = useState(false);
   const [reviewsData, setReviewsData] = useState<ProductReviewsResponse | null>(null);
   const [loadingReviews, setLoadingReviews] = useState(false);
+  const [detailTab, setDetailTab] = useState<'description' | 'specs' | 'shipping'>('description');
 
   useEffect(() => {
     async function loadProduct() {
@@ -545,8 +549,8 @@ export const ProductDetailPage: React.FC = () => {
           {/* Interactive AnterIn Shipping Estimator */}
           <div className="p-4 sm:p-5 bg-anterin-50/60 border border-anterin-200/80 rounded-2xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <img src="/brand/AnterIn.png" alt="AnterIn" className="h-6 w-auto object-contain" />
+              <div className="flex items-center gap-2.5">
+                <BrandLogo brand="anterin" heightClass="h-5" />
                 <span className="text-xs font-bold text-anterin-900">
                   Simulasi Ongkos Kirim AnterIn Express
                 </span>
@@ -597,16 +601,147 @@ export const ProductDetailPage: React.FC = () => {
               </p>
             )}
           </div>
-
-          {/* Description */}
-          <div className="pt-4 border-t border-slate-200 space-y-2">
-            <h3 className="text-sm font-bold text-ink-primary">Deskripsi Produk</h3>
-            <p className="text-xs sm:text-sm text-ink-secondary whitespace-pre-line leading-relaxed">
-              {product.description || 'Tidak ada deskripsi detail untuk produk ini.'}
-            </p>
-          </div>
         </div>
       </div>
+
+      {/* Product Description & Specifications Card */}
+      <section className="bg-white rounded-3xl border border-slate-200/90 shadow-card overflow-hidden">
+        <div className="px-5 sm:px-8 pt-4 border-b border-slate-100 flex items-center gap-2 overflow-x-auto scrollbar-none">
+          {[
+            { id: 'description' as const, label: 'Deskripsi Produk', icon: FileText },
+            { id: 'specs' as const, label: 'Spesifikasi & Dimensi', icon: Package },
+            { id: 'shipping' as const, label: 'Garansi & Pengiriman', icon: ShieldCheck },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = detailTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setDetailTab(tab.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-4 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition-colors',
+                  active
+                    ? 'border-brand-600 text-brand-700'
+                    : 'border-transparent text-ink-secondary hover:text-ink-primary'
+                )}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="p-5 sm:p-8">
+          {detailTab === 'description' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-8 space-y-3">
+                <h2 className="text-sm sm:text-base font-extrabold text-ink-primary">
+                  Tentang {product.name}
+                </h2>
+                <div className="text-xs sm:text-sm text-ink-secondary whitespace-pre-line leading-relaxed space-y-3">
+                  {product.description ||
+                    'Belum ada deskripsi rinci yang ditulis penjual untuk produk ini.'}
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <h3 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+                  Ringkasan Cepat
+                </h3>
+                <dl className="divide-y divide-slate-200/70 text-xs">
+                  <div className="py-2 flex justify-between gap-2">
+                    <dt className="text-ink-secondary">Kondisi</dt>
+                    <dd className="font-bold text-ink-primary">
+                      {(product as any).condition === 'used' ? 'Bekas / Preloved' : 'Baru (Original)'}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between gap-2">
+                    <dt className="text-ink-secondary">Kategori</dt>
+                    <dd className="font-bold text-ink-primary">
+                      {product.category?.name || 'Umum'}
+                    </dd>
+                  </div>
+                  <div className="py-2 flex justify-between gap-2">
+                    <dt className="text-ink-secondary">Berat Kemasan</dt>
+                    <dd className="font-bold text-ink-primary">{weightGrams} gram</dd>
+                  </div>
+                  <div className="py-2 flex justify-between gap-2">
+                    <dt className="text-ink-secondary">Dikirim Dari</dt>
+                    <dd className="font-bold text-ink-primary">
+                      {product.store?.city || 'Indonesia'}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+          )}
+
+          {detailTab === 'specs' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+                <span className="text-ink-secondary block">SKU Varian Aktif</span>
+                <p className="font-mono font-bold text-ink-primary mt-1">
+                  {selectedVariant?.sku || '-'}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+                <span className="text-ink-secondary block">Nama Varian</span>
+                <p className="font-bold text-ink-primary mt-1">
+                  {(selectedVariant as any)?.variant_name || selectedVariant?.name || 'Standar'}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+                <span className="text-ink-secondary block">Berat Pengiriman</span>
+                <p className="font-bold text-ink-primary mt-1">{weightGrams} gram</p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+                <span className="text-ink-secondary block">Dimensi (P × L × T)</span>
+                <p className="font-bold text-ink-primary mt-1">
+                  {p.dimensions?.length_mm || p.dimensions?.width_mm || p.dimensions?.height_mm
+                    ? `${p.dimensions?.length_mm || 0} × ${p.dimensions?.width_mm || 0} × ${p.dimensions?.height_mm || 0} mm`
+                    : 'Kemasan standar kurir'}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+                <span className="text-ink-secondary block">Jumlah Varian Tersedia</span>
+                <p className="font-bold text-ink-primary mt-1">
+                  {product.variants?.length || 1} opsi varian
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
+                <span className="text-ink-secondary block">Stok Siap Kirim</span>
+                <p className="font-bold text-emerald-700 mt-1">{currentStock} unit</p>
+              </div>
+            </div>
+          )}
+
+          {detailTab === 'shipping' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                <p className="font-bold text-ink-primary flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-anterin-600" />
+                  <span>Pengiriman Resmi AnterIn Express</span>
+                </p>
+                <p className="text-ink-secondary leading-relaxed">
+                  Pesanan diproses oleh toko {product.store?.name || 'Merchant BeliIn'} dari{' '}
+                  <strong>{product.store?.city || 'Indonesia'}</strong> dan dijemput langsung oleh kurir AnterIn dengan nomor resi dan foto bukti pengantaran.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/70 space-y-2">
+                <p className="font-bold text-emerald-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Proteksi Pembeli &amp; Retur BeliIn</span>
+                </p>
+                <p className="text-emerald-800 leading-relaxed">
+                  Dana ditahan di sistem platform sampai pesanan tiba. Jika barang rusak atau tidak sesuai deskripsi, Anda dapat mengajukan retur &amp; pengembalian dana langsung dari halaman detail pesanan.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Product Reviews Section */}
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-8 shadow-card space-y-6">
