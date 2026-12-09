@@ -336,7 +336,7 @@ export const CheckoutPage: React.FC = () => {
                     >
                       <div className="flex items-center justify-between font-bold text-ink-primary mb-1">
                         <span>
-                          {addr.receiver_name} ({addr.city})
+                          {addr.recipient_name || addr.receiver_name} ({addr.city})
                         </span>
                         {isSelected && <CheckCircle2 className="w-4 h-4 text-brand-600 shrink-0" />}
                       </div>

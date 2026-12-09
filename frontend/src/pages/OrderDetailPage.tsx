@@ -260,12 +260,37 @@ export const OrderDetailPage: React.FC = () => {
             {order.shipping_address ? (
               <div className="text-xs text-ink-secondary space-y-1">
                 <p className="font-bold text-ink-primary">
-                  {order.shipping_address.receiver_name} ({order.shipping_address.phone_number})
+                  {order.shipping_address.recipient_name ||
+                    order.shipping_address.receiver_name ||
+                    'Penerima'}
+                  {(order.shipping_address.phone || order.shipping_address.phone_number) &&
+                    ` (${order.shipping_address.phone || order.shipping_address.phone_number})`}
                 </p>
-                <p>{order.shipping_address.full_address}</p>
+                <p className="text-ink-primary leading-relaxed">
+                  {order.shipping_address.address_line ||
+                    order.shipping_address.full_address ||
+                    '-'}
+                </p>
                 <p className="text-ink-muted">
-                  Kota {order.shipping_address.city}, {order.shipping_address.postal_code}
+                  {[
+                    order.shipping_address.village,
+                    order.shipping_address.district,
+                    order.shipping_address.city,
+                    order.shipping_address.province,
+                    order.shipping_address.postal_code,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
                 </p>
+                {order.shipping_address.latitude !== null &&
+                  order.shipping_address.latitude !== undefined &&
+                  order.shipping_address.longitude !== null &&
+                  order.shipping_address.longitude !== undefined && (
+                    <p className="text-[10px] font-mono text-emerald-700 pt-0.5">
+                      Titik Peta: {Number(order.shipping_address.latitude).toFixed(5)},{' '}
+                      {Number(order.shipping_address.longitude).toFixed(5)}
+                    </p>
+                  )}
               </div>
             ) : (
               <p className="text-xs text-ink-secondary">Informasi alamat tersimpan pada rincian pengiriman.</p>
@@ -298,7 +323,7 @@ export const OrderDetailPage: React.FC = () => {
                 <div className="flex justify-between gap-2">
                   <span>Biaya Layanan:</span>
                   <span className="font-semibold text-ink-primary">
-                    {formatRupiah(order.service_fee)}
+                    {formatRupiah(order.service_fee ?? (order as any).service_fee_amount ?? 0)}
                   </span>
                 </div>
                 {order.payment.status === 'pending' && (
