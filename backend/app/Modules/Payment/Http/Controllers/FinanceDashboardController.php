@@ -3,6 +3,7 @@
 namespace App\Modules\Payment\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auth\Models\UserNotification;
 use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\ReturnRequest;
 use App\Modules\Order\Models\SellerOrder;
@@ -292,6 +293,14 @@ class FinanceDashboardController extends Controller
                         'currency' => 'IDR',
                         'created_at' => now(),
                     ]
+                );
+
+                UserNotification::notify(
+                    $returnRequest->buyer_id,
+                    'Dana Refund Telah Dicairkan',
+                    "Pengembalian dana untuk {$returnRequest->return_number} sebesar Rp ".number_format($returnRequest->refund_amount, 0, ',', '.').' telah diproses oleh tim Finance.',
+                    "/orders/{$returnRequest->order_id}",
+                    'success'
                 );
 
                 return $this->successResponse([

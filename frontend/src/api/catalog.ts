@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { ApiResponse, Category, Product } from '../types';
+import { ApiResponse, Category, Product, Store } from '../types';
 
 export interface GetProductsParams {
   category_id?: number;
@@ -47,6 +47,16 @@ export const catalogApi = {
 
   async getProduct(idOrSlug: number | string) {
     const res = await apiClient.get<ApiResponse<Product>>(`/products/${idOrSlug}`);
+    return res.data;
+  },
+
+  async getStoreBySlug(slug: string) {
+    const res = await apiClient.get<ApiResponse<Store>>(`/stores/${slug}`);
+    return res.data;
+  },
+
+  async getStoreProducts(slug: string, params?: { page?: number }) {
+    const res = await apiClient.get<ApiResponse<Product[]>>(`/stores/${slug}/products`, { params });
     return res.data;
   },
 };

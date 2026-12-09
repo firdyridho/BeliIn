@@ -2,8 +2,10 @@
 
 use App\Modules\Admin\Http\Controllers\AdminCategoryController;
 use App\Modules\Admin\Http\Controllers\AdminDashboardController;
+use App\Modules\Admin\Http\Controllers\ModerationController;
 use App\Modules\Auth\Http\Controllers\AddressController;
 use App\Modules\Auth\Http\Controllers\AuthController;
+use App\Modules\Auth\Http\Controllers\NotificationController;
 use App\Modules\Catalog\Http\Controllers\MediaController;
 use App\Modules\Catalog\Http\Controllers\PublicCatalogController;
 use App\Modules\Catalog\Http\Controllers\ReviewController;
@@ -13,6 +15,7 @@ use App\Modules\Order\Http\Controllers\CartController;
 use App\Modules\Order\Http\Controllers\CheckoutController;
 use App\Modules\Order\Http\Controllers\OrderController;
 use App\Modules\Order\Http\Controllers\ReturnRequestController;
+use App\Modules\Order\Http\Controllers\VoucherController;
 use App\Modules\Payment\Http\Controllers\FinanceDashboardController;
 use App\Modules\Payment\Http\Controllers\PaymentController;
 use App\Modules\Payment\Http\Controllers\PaymentWebhookController;
@@ -59,6 +62,7 @@ Route::get('/products/{slug}', [PublicCatalogController::class, 'productBySlug']
 Route::get('/products/{idOrSlug}/reviews', [ReviewController::class, 'productReviews']);
 Route::get('/stores/{slug}', [PublicCatalogController::class, 'storeBySlug']);
 Route::get('/stores/{slug}/products', [PublicCatalogController::class, 'storeProducts']);
+Route::get('/vouchers', [VoucherController::class, 'publicIndex']);
 
 // Public Media Serving
 Route::get('/media/{path}', [MediaController::class, 'show'])->where('path', '.*');
@@ -80,12 +84,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/cart/items', [CartController::class, 'addItem']);
     Route::delete('/cart/items/{id}', [CartController::class, 'removeItem']);
 
-    // Checkout
+    // Checkout & Vouchers
+    Route::post('/vouchers/validate', [VoucherController::class, 'validateCode']);
     Route::post('/checkout', [CheckoutController::class, 'checkout']);
 
     // Buyer Orders
     Route::get('/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show']);
+    Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel']);
+
+    // Notifications
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
 
     // Payments
     Route::post('/payments/{orderId}/initiate', [PaymentController::class, 'initiate']);
@@ -156,6 +167,22 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
     Route::get('/seller-applications', [AdminSellerReviewController::class, 'index']);
     Route::post('/seller-applications/{id}/approve', [AdminSellerReviewController::class, 'approve']);
     Route::post('/seller-applications/{id}/reject', [AdminSellerReviewController::class, 'reject']);
+
+    Route::get('/vouchers', [VoucherController::class, 'adminIndex']);
+    Route::post('/vouchers', [VoucherController::class, 'adminStore']);
+    Route::patch('/vouchers/{id}/toggle', [VoucherController::class, 'adminToggle']);
+    Route::delete('/vouchers/{id}', [VoucherController::class, 'adminDestroy']);
+});
+
+// Moderator Catalog, Review & Dispute Escalation Routes
+Route::prefix('moderation')->middleware(['auth:sanctum', 'role:moderator,admin'])->group(function () {
+    Route::get('/overview', [ModerationController::class, 'overview']);
+    Route::get('/products', [ModerationController::class, 'products']);
+    Route::patch('/products/{id}/status', [ModerationController::class, 'updateProductStatus']);
+    Route::get('/reviews', [ModerationController::class, 'reviews']);
+    Route::patch('/reviews/{id}/status', [ModerationController::class, 'updateReviewStatus']);
+    Route::get('/disputes', [ModerationController::class, 'disputes']);
+    Route::post('/disputes/{id}/escalate', [ModerationController::class, 'resolveDispute']);
 });
 
 // AnterIn Logistics Operator & Courier Routes

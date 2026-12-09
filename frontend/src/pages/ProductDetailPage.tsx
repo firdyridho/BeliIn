@@ -317,23 +317,28 @@ export const ProductDetailPage: React.FC = () => {
 
           {/* Store Card */}
           {product.store && (
-            <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-card flex items-center justify-between gap-3">
+            <Link
+              to={`/stores/${product.store.slug}`}
+              className="p-4 bg-white rounded-2xl border border-slate-200/80 hover:border-brand-300 shadow-card flex items-center justify-between gap-3 transition-colors group"
+            >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
                   <Store className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs font-bold text-ink-primary truncate">
+                  <h4 className="text-xs font-bold text-ink-primary group-hover:text-brand-700 truncate">
                     {product.store.name}
                   </h4>
-                  <p className="text-[11px] text-ink-secondary">Kota {product.store.city}</p>
+                  <p className="text-[11px] text-ink-secondary">
+                    Kota {product.store.city || 'Indonesia'} • Kunjungi Toko
+                  </p>
                 </div>
               </div>
               <span className="inline-flex items-center gap-1 text-emerald-700 text-[11px] font-bold shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Terverifikasi
               </span>
-            </div>
+            </Link>
           )}
         </div>
 

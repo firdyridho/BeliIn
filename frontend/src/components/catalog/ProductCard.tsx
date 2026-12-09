@@ -24,6 +24,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
   const displayPrice = product.min_price || product.base_price || p.min_price_amount || 0;
   const maxPrice = product.max_price || 0;
   const storeName = product.store?.name || p.store_name || 'BeliIn Merchant';
+  const storeSlug = product.store?.slug || p.store_slug;
   const categoryName = product.category?.name || p.category_name;
   const isOutOfStock = product.total_stock !== undefined && product.total_stock <= 0;
   const isLowStock =
@@ -86,10 +87,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs text-ink-secondary">
-                  <span className="inline-flex items-center gap-1 font-semibold text-brand-700">
-                    <Store className="w-3.5 h-3.5" />
-                    {storeName}
-                  </span>
+                  {storeSlug ? (
+                    <Link
+                      to={`/stores/${storeSlug}`}
+                      className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"
+                    >
+                      <Store className="w-3.5 h-3.5" />
+                      {storeName}
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 font-semibold text-brand-700">
+                      <Store className="w-3.5 h-3.5" />
+                      {storeName}
+                    </span>
+                  )}
                   {categoryName && (
                     <span className="text-[11px] text-ink-secondary">
                       • {categoryName}
@@ -249,10 +260,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
           <div>
             {/* Store Info */}
             <div className="flex items-center justify-between gap-1.5 text-[11px] text-ink-secondary mb-1.5">
-              <span className="inline-flex items-center gap-1 min-w-0">
-                <Store className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                <span className="font-medium truncate">{storeName}</span>
-              </span>
+              {storeSlug ? (
+                <Link
+                  to={`/stores/${storeSlug}`}
+                  className="inline-flex items-center gap-1 min-w-0 hover:text-brand-700 transition-colors"
+                >
+                  <Store className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                  <span className="font-medium truncate">{storeName}</span>
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1 min-w-0">
+                  <Store className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                  <span className="font-medium truncate">{storeName}</span>
+                </span>
+              )}
               <button
                 type="button"
                 onClick={handleOpenQuickView}

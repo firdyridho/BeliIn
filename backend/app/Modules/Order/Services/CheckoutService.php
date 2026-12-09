@@ -4,11 +4,13 @@ namespace App\Modules\Order\Services;
 
 use App\Models\User;
 use App\Modules\Auth\Models\UserAddress;
+use App\Modules\Auth\Models\UserNotification;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Order\Models\Cart;
 use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\OrderItem;
 use App\Modules\Order\Models\SellerOrder;
+use App\Modules\Order\Models\Voucher;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -62,8 +64,23 @@ class CheckoutService
                 $overallShipping += $storeShipping;
             }
 
+            $discountAmount = 0;
+            $appliedVoucher = null;
+            if (! empty($data['voucher_code'])) {
+                $code = strtoupper(trim((string) $data['voucher_code']));
+                $appliedVoucher = Voucher::where('code', $code)->lockForUpdate()->first();
+                if (! $appliedVoucher) {
+                    throw new Exception('Kode voucher tidak ditemukan.', 422);
+                }
+                if ($err = $appliedVoucher->validateForSubtotal($overallSubtotal)) {
+                    throw new Exception($err, 422);
+                }
+                $discountAmount = $appliedVoucher->computeDiscount($overallSubtotal);
+                $appliedVoucher->increment('used_count');
+            }
+
             $serviceFee = 1000; // Flat platform service fee in IDR
-            $totalAmount = $overallSubtotal + $overallShipping + $serviceFee;
+            $totalAmount = max(0, $overallSubtotal - $discountAmount) + $overallShipping + $serviceFee;
 
             // Create Parent Order
             $order = Order::create([
@@ -80,7 +97,7 @@ class CheckoutService
                     'postal_code' => $address->postal_code,
                 ],
                 'subtotal_amount' => $overallSubtotal,
-                'discount_amount' => 0,
+                'discount_amount' => $discountAmount,
                 'shipping_amount' => $overallShipping,
                 'service_fee_amount' => $serviceFee,
                 'total_amount' => $totalAmount,
@@ -128,6 +145,14 @@ class CheckoutService
 
             // Remove purchased items from cart
             $cart->items()->whereIn('id', $cartItems->pluck('id'))->delete();
+
+            UserNotification::notify(
+                $buyer->id,
+                'Pesanan Berhasil Dibuat',
+                "Pesanan {$order->order_number} menunggu pembayaran sebesar Rp ".number_format($order->total_amount, 0, ',', '.').'.',
+                "/orders/{$order->id}",
+                'order'
+            );
 
             return $order->load(['sellerOrders.items', 'sellerOrders.store']);
         });

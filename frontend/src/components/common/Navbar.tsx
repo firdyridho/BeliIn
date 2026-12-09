@@ -17,9 +17,13 @@ import {
   Clock,
   Shield,
   User,
+  Bell,
+  Scale,
 } from 'lucide-react';
+import { notificationsApi, UserNotificationItem } from '../../api/notifications';
 import { useAuthStore } from '../../store/authStore';
 import { useCartStore } from '../../store/cartStore';
+import { formatDate } from '../../utils/formatters';
 import { cn } from '../ui';
 
 const POPULAR_KEYWORDS = ['Laptop', 'Smartphone', 'Audio', 'Fashion', 'Sneakers', 'Kopi'];
@@ -54,16 +58,34 @@ export const Navbar: React.FC = () => {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => getRecentSearches());
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [badgePop, setBadgePop] = useState(false);
 
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
   const searchWrapperRef = useRef<HTMLFormElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const prevItemCountRef = useRef(itemCount);
 
+  const loadNotifications = async () => {
+    try {
+      const res = await notificationsApi.getAll();
+      setNotifications(res.data?.notifications || []);
+      setUnreadNotifCount(res.data?.unread_count || 0);
+    } catch {
+      // Ignore silent failures on background notification check
+    }
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
       fetchCart();
+      loadNotifications();
+    } else {
+      setNotifications([]);
+      setUnreadNotifCount(0);
     }
   }, [isAuthenticated, fetchCart]);
 
@@ -88,6 +110,7 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     setIsMobileMenuOpen(false);
     setIsUserMenuOpen(false);
+    setIsNotifOpen(false);
     setIsSearchFocused(false);
   }, [location.pathname, location.search]);
 
@@ -95,6 +118,9 @@ export const Navbar: React.FC = () => {
     const handleClickOutside = (event: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setIsUserMenuOpen(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(event.target as Node)) {
+        setIsNotifOpen(false);
       }
       if (searchWrapperRef.current && !searchWrapperRef.current.contains(event.target as Node)) {
         setIsSearchFocused(false);
@@ -104,6 +130,7 @@ export const Navbar: React.FC = () => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsUserMenuOpen(false);
+        setIsNotifOpen(false);
         setIsMobileMenuOpen(false);
         setIsSearchFocused(false);
       }
@@ -304,6 +331,18 @@ export const Navbar: React.FC = () => {
                         </Link>
                       )}
 
+                      {(user.roles?.includes('moderator') || user.roles?.includes('admin')) && (
+                        <Link
+                          to="/moderation"
+                          role="menuitem"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+                        >
+                          <Scale className="w-4 h-4 text-indigo-700" />
+                          Panel Moderasi
+                        </Link>
+                      )}
+
                       {(user.roles?.includes('anterin_operator') ||
                         user.roles?.includes('courier') ||
                         user.roles?.includes('admin')) && (
@@ -495,8 +534,93 @@ export const Navbar: React.FC = () => {
               </div>
             </div>
 
-            {/* Right: Cart Icon */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Right: Notification Bell & Cart Icon */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isAuthenticated && (
+                <div className="relative" ref={notifMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNotifOpen((prev) => !prev);
+                      loadNotifications();
+                    }}
+                    title="Notifikasi"
+                    aria-label="Notifikasi"
+                    className="relative p-2.5 rounded-xl text-slate-700 hover:text-[#2563EB] hover:bg-slate-100 transition-colors"
+                  >
+                    <Bell className="w-5 h-5" />
+                    {unreadNotifCount > 0 && (
+                      <span className="absolute top-1 right-1 bg-rose-600 text-white text-[9px] font-extrabold min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center shadow-xs">
+                        {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {isNotifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-elevated border border-slate-200 z-50 overflow-hidden animate-fade-in">
+                      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">
+                          Notifikasi ({unreadNotifCount} baru)
+                        </span>
+                        {unreadNotifCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await notificationsApi.markAllRead();
+                              await loadNotifications();
+                            }}
+                            className="text-[11px] font-semibold text-brand-600 hover:underline"
+                          >
+                            Tandai semua terbaca
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                        {notifications.length === 0 ? (
+                          <div className="p-6 text-center text-xs text-slate-500">
+                            Belum ada notifikasi.
+                          </div>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={async () => {
+                                if (!n.is_read) {
+                                  await notificationsApi.markRead(n.id);
+                                  loadNotifications();
+                                }
+                                setIsNotifOpen(false);
+                                if (n.link) navigate(n.link);
+                              }}
+                              className={cn(
+                                'w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors space-y-0.5',
+                                !n.is_read && 'bg-blue-50/40'
+                              )}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900 line-clamp-1">
+                                  {n.title}
+                                </span>
+                                {!n.is_read && (
+                                  <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0" />
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-600 line-clamp-2">{n.message}</p>
+                              {n.created_at && (
+                                <p className="text-[10px] text-slate-400">
+                                  {formatDate(n.created_at)}
+                                </p>
+                              )}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <Link
                 to="/cart"
                 title="Keranjang Belanja"
@@ -759,6 +883,23 @@ export const Navbar: React.FC = () => {
                     >
                       <ShieldCheck className="w-4 h-4 text-emerald-700" />
                       Dashboard Finance
+                    </Link>
+                  )}
+
+                {isAuthenticated &&
+                  (user?.roles?.includes('moderator') || user?.roles?.includes('admin')) && (
+                    <Link
+                      to="/moderation"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={cn(
+                        'flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors',
+                        isActivePath('/moderation')
+                          ? 'bg-indigo-700 text-white'
+                          : 'text-slate-800 hover:bg-indigo-50'
+                      )}
+                    >
+                      <Scale className="w-4 h-4 text-indigo-700" />
+                      Panel Moderasi
                     </Link>
                   )}
 

@@ -9,9 +9,12 @@ import {
   AlertCircle,
   ArrowRight,
   Store,
+  Ticket,
+  X,
 } from 'lucide-react';
 import { authApi } from '../api/auth';
 import { checkoutApi } from '../api/checkout';
+import { vouchersApi, VoucherItem, ValidatedVoucherResult } from '../api/vouchers';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { UserAddress, ShippingServiceOption, CartItem } from '../types';
@@ -42,6 +45,11 @@ export const CheckoutPage: React.FC = () => {
   const [selectedServices, setSelectedServices] = useState<Record<number, string>>({});
   const [storeNotes, setStoreNotes] = useState<Record<number, string>>({});
 
+  const [availableVouchers, setAvailableVouchers] = useState<VoucherItem[]>([]);
+  const [voucherCodeInput, setVoucherCodeInput] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState<ValidatedVoucherResult | null>(null);
+  const [applyingVoucher, setApplyingVoucher] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -56,9 +64,13 @@ export const CheckoutPage: React.FC = () => {
       setLoading(true);
       try {
         await fetchCart();
-        const addrRes = await authApi.getAddresses();
+        const [addrRes, vouchRes] = await Promise.all([
+          authApi.getAddresses(),
+          vouchersApi.getPublicVouchers().catch(() => ({ data: [] as VoucherItem[] })),
+        ]);
         const userAddrs = addrRes.data || [];
         setAddresses(userAddrs);
+        setAvailableVouchers(vouchRes.data || []);
 
         const defaultAddr = userAddrs.find((a) => a.is_default) || userAddrs[0];
         if (defaultAddr) {
@@ -181,7 +193,24 @@ export const CheckoutPage: React.FC = () => {
   const serviceFee = 1000;
   const subtotal = calculateSubtotal();
   const totalShipping = calculateTotalShipping();
-  const grandTotal = subtotal + totalShipping + serviceFee;
+  const discountAmount = appliedVoucher?.discount_amount || 0;
+  const grandTotal = Math.max(0, subtotal - discountAmount) + totalShipping + serviceFee;
+
+  const handleApplyVoucher = async (codeOverride?: string) => {
+    const code = (codeOverride ?? voucherCodeInput).trim().toUpperCase();
+    if (!code) return;
+    setApplyingVoucher(true);
+    try {
+      const res = await vouchersApi.validateCode(code, subtotal);
+      setAppliedVoucher(res.data);
+      setVoucherCodeInput(res.data.code);
+      toast.success(`Voucher ${res.data.code} diterapkan! Hemat ${formatRupiah(res.data.discount_amount)}.`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Voucher tidak valid atau belum memenuhi syarat.');
+    } finally {
+      setApplyingVoucher(false);
+    }
+  };
 
   const handleProcessCheckout = async () => {
     if (!selectedAddressId) {
@@ -220,6 +249,7 @@ export const CheckoutPage: React.FC = () => {
       const res = await checkoutApi.processCheckout({
         shipping_address_id: selectedAddressId,
         stores: storesPayload,
+        voucher_code: appliedVoucher?.code || undefined,
       } as any);
 
       const order = res.data;
@@ -493,11 +523,82 @@ export const CheckoutPage: React.FC = () => {
               Ringkasan Pembayaran
             </h3>
 
+            {/* Voucher Promo Box */}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-ink-primary">
+                <Ticket className="w-3.5 h-3.5 text-brand-600" />
+                <span>Voucher Promo BeliIn</span>
+              </div>
+              {appliedVoucher ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
+                  <div>
+                    <span className="font-mono font-bold text-emerald-800">{appliedVoucher.code}</span>
+                    <span className="text-[11px] text-emerald-700 block">
+                      Hemat {formatRupiah(appliedVoucher.discount_amount)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedVoucher(null);
+                      setVoucherCodeInput('');
+                    }}
+                    aria-label="Hapus voucher"
+                    className="p-1 text-emerald-700 hover:text-rose-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={voucherCodeInput}
+                      onChange={(e) => setVoucherCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Masukkan kode promo"
+                      className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-brand-600 uppercase font-mono"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      isLoading={applyingVoucher}
+                      onClick={() => handleApplyVoucher()}
+                    >
+                      Pakai
+                    </Button>
+                  </div>
+                  {availableVouchers.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {availableVouchers.map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => handleApplyVoucher(v.code)}
+                          className="px-2 py-1 rounded-md bg-white border border-brand-200 text-[10px] font-bold text-brand-700 hover:bg-brand-50 transition-colors"
+                          title={v.title}
+                        >
+                          {v.code}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
             <div className="space-y-3 text-xs text-ink-secondary">
               <div className="flex items-center justify-between">
                 <span>Subtotal Produk</span>
                 <span className="font-semibold text-ink-primary">{formatRupiah(subtotal)}</span>
               </div>
+              {discountAmount > 0 && (
+                <div className="flex items-center justify-between text-emerald-700">
+                  <span>Diskon Voucher ({appliedVoucher?.code})</span>
+                  <span className="font-bold">-{formatRupiah(discountAmount)}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span>Total Ongkos Kirim</span>
                 <span className="font-semibold text-ink-primary">{formatRupiah(totalShipping)}</span>

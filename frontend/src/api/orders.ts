@@ -12,6 +12,11 @@ export const ordersApi = {
     return res.data;
   },
 
+  async cancelOrder(id: number | string) {
+    const res = await apiClient.post<ApiResponse<Order>>(`/orders/${id}/cancel`);
+    return res.data;
+  },
+
   // Seller orders endpoints
   async getSellerOrders(params?: { status?: string; page?: number }) {
     const res = await apiClient.get<ApiResponse<SellerOrder[]>>('/seller/orders', { params });

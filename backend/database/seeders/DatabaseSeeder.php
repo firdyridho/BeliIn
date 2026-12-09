@@ -10,6 +10,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\Inventory;
+use App\Modules\Order\Models\Voucher;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\Store;
 use App\Modules\Shipping\Models\ShippingProvider;
@@ -399,5 +400,28 @@ class DatabaseSeeder extends Seeder
             ['product_id' => $p7->id, 'variant_name' => 'AnterIn Sunset Orange 750ml', 'price_amount' => 165000, 'status' => 'active']
         );
         Inventory::updateOrCreate(['product_variant_id' => $v7_1->id], ['available_quantity' => 80, 'reserved_quantity' => 0, 'sold_quantity' => 25]);
+
+        Voucher::firstOrCreate(
+            ['code' => 'BELIINHEMAT'],
+            [
+                'title' => 'Potongan Langsung Rp 15.000',
+                'discount_type' => 'fixed',
+                'discount_value' => 15000,
+                'min_subtotal' => 100000,
+                'max_discount' => 15000,
+                'is_active' => true,
+            ]
+        );
+        Voucher::firstOrCreate(
+            ['code' => 'DISKON10'],
+            [
+                'title' => 'Diskon 10% s/d Rp 50.000',
+                'discount_type' => 'percent',
+                'discount_value' => 10,
+                'min_subtotal' => 50000,
+                'max_discount' => 50000,
+                'is_active' => true,
+            ]
+        );
     }
 }

@@ -16,8 +16,10 @@ import {
   UserCheck,
   UserX,
   KeyRound,
+  Ticket,
 } from 'lucide-react';
 import { adminApi, AdminOverviewResponse, AdminRoleOption, AdminUserItem } from '../api/admin';
+import { vouchersApi, VoucherItem } from '../api/vouchers';
 import { useAuthStore } from '../store/authStore';
 import { formatRupiah, formatDate } from '../utils/formatters';
 import { AdminLayout, AdminSection } from '../components/admin/AdminLayout';
@@ -64,15 +66,27 @@ export const AdminDashboardPage: React.FC = () => {
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [savingRoles, setSavingRoles] = useState(false);
 
+  // Vouchers state & modal
+  const [vouchersList, setVouchersList] = useState<VoucherItem[]>([]);
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
+  const [vCode, setVCode] = useState('');
+  const [vTitle, setVTitle] = useState('');
+  const [vType, setVType] = useState<'fixed' | 'percent'>('fixed');
+  const [vValue, setVValue] = useState('15000');
+  const [vMinSubtotal, setVMinSubtotal] = useState('100000');
+  const [vMaxDiscount, setVMaxDiscount] = useState('');
+  const [savingVoucher, setSavingVoucher] = useState(false);
+
   const loadAllAdminData = async () => {
     setLoading(true);
     try {
-      const [ovRes, selRes, catRes, usrRes, ordRes] = await Promise.allSettled([
+      const [ovRes, selRes, catRes, usrRes, ordRes, vchRes] = await Promise.allSettled([
         adminApi.getOverview(),
         adminApi.getSellerApplications(),
         adminApi.getCategories(),
         adminApi.getUsers(),
         adminApi.getOrders(),
+        vouchersApi.adminGetVouchers(),
       ]);
 
       if (ovRes.status === 'fulfilled') setOverview(ovRes.value.data);
@@ -83,6 +97,7 @@ export const AdminDashboardPage: React.FC = () => {
         setAvailableRoles(usrRes.value.data.available_roles || []);
       }
       if (ordRes.status === 'fulfilled') setOrdersList(ordRes.value.data || []);
+      if (vchRes.status === 'fulfilled') setVouchersList(vchRes.value.data || []);
     } finally {
       setLoading(false);
     }
@@ -813,6 +828,128 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* ================= VOUCHERS SECTION ================= */}
+          {activeSection === 'vouchers' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-ink-secondary">
+                  Total <strong className="text-ink-primary">{vouchersList.length}</strong> voucher promo
+                </p>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<Plus className="w-4 h-4" />}
+                  onClick={() => {
+                    setVCode('');
+                    setVTitle('');
+                    setVType('fixed');
+                    setVValue('15000');
+                    setVMinSubtotal('100000');
+                    setVMaxDiscount('');
+                    setVoucherModalOpen(true);
+                  }}
+                >
+                  Buat Voucher Baru
+                </Button>
+              </div>
+
+              {vouchersList.length === 0 ? (
+                <EmptyState
+                  icon={<Ticket className="w-6 h-6" />}
+                  title="Belum Ada Voucher Promo"
+                  description="Tambahkan kode promo agar pembeli dapat menikmati potongan saat checkout."
+                />
+              ) : (
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-ink-secondary uppercase text-[10px] font-bold tracking-wider">
+                        <tr>
+                          <th className="px-4 py-3">Kode</th>
+                          <th className="px-4 py-3">Nama Promo</th>
+                          <th className="px-4 py-3">Diskon</th>
+                          <th className="px-4 py-3 text-right">Min. Belanja</th>
+                          <th className="px-4 py-3 text-right">Terpakai</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {vouchersList.map((v) => (
+                          <tr key={v.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3 font-mono font-extrabold text-brand-700">
+                              {v.code}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-ink-primary">{v.title}</td>
+                            <td className="px-4 py-3 text-emerald-700 font-bold">
+                              {v.discount_type === 'percent'
+                                ? `${v.discount_value}%`
+                                : formatRupiah(v.discount_value)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {formatRupiah(v.min_subtotal)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold">
+                              {v.used_count ?? 0}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={cn(
+                                  'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase',
+                                  v.is_active
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-slate-100 text-slate-600'
+                                )}
+                              >
+                                {v.is_active ? 'Aktif' : 'Nonaktif'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={async () => {
+                                    try {
+                                      await vouchersApi.adminToggleVoucher(v.id);
+                                      toast.success('Status voucher diperbarui.');
+                                      await loadAllAdminData();
+                                    } catch {
+                                      toast.error('Gagal mengubah status voucher.');
+                                    }
+                                  }}
+                                >
+                                  {v.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                </Button>
+                                <button
+                                  type="button"
+                                  title="Hapus voucher"
+                                  onClick={async () => {
+                                    try {
+                                      await vouchersApi.adminDeleteVoucher(v.id);
+                                      toast.success('Voucher dihapus.');
+                                      await loadAllAdminData();
+                                    } catch {
+                                      toast.error('Gagal menghapus voucher.');
+                                    }
+                                  }}
+                                  className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -965,6 +1102,118 @@ export const AdminDashboardPage: React.FC = () => {
         tone="danger"
         isLoading={actionBusy}
       />
+
+      <Modal
+        isOpen={voucherModalOpen}
+        onClose={() => setVoucherModalOpen(false)}
+        size="sm"
+        title="Buat Voucher Promo Baru"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingVoucher(true);
+            try {
+              await vouchersApi.adminCreateVoucher({
+                code: vCode.trim().toUpperCase(),
+                title: vTitle.trim(),
+                discount_type: vType,
+                discount_value: Number(vValue) || 0,
+                min_subtotal: Number(vMinSubtotal) || 0,
+                max_discount: vMaxDiscount ? Number(vMaxDiscount) : null,
+              });
+              toast.success('Voucher promo berhasil dibuat.');
+              setVoucherModalOpen(false);
+              await loadAllAdminData();
+            } catch (err: any) {
+              toast.error(err?.response?.data?.message || 'Gagal membuat voucher.');
+            } finally {
+              setSavingVoucher(false);
+            }
+          }}
+          className="space-y-3"
+        >
+          <div>
+            <label className="text-xs font-semibold text-ink-primary block mb-1">Kode Voucher</label>
+            <input
+              type="text"
+              required
+              value={vCode}
+              onChange={(e) => setVCode(e.target.value.toUpperCase())}
+              placeholder="CONTOH: BELIIN25"
+              className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 uppercase font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-ink-primary block mb-1">Judul Promo</label>
+            <input
+              type="text"
+              required
+              value={vTitle}
+              onChange={(e) => setVTitle(e.target.value)}
+              placeholder="Potongan Spesial Akhir Pekan"
+              className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">Tipe Diskon</label>
+              <select
+                value={vType}
+                onChange={(e) => setVType(e.target.value === 'percent' ? 'percent' : 'fixed')}
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+              >
+                <option value="fixed">Nominal (Rp)</option>
+                <option value="percent">Persentase (%)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                {vType === 'percent' ? 'Nilai (%)' : 'Nominal (Rp)'}
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                value={vValue}
+                onChange={(e) => setVValue(e.target.value)}
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">Min. Belanja (Rp)</label>
+              <input
+                type="number"
+                min={0}
+                value={vMinSubtotal}
+                onChange={(e) => setVMinSubtotal(e.target.value)}
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">Maks. Diskon (Opsional)</label>
+              <input
+                type="number"
+                min={0}
+                value={vMaxDiscount}
+                onChange={(e) => setVMaxDiscount(e.target.value)}
+                placeholder="50000"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setVoucherModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" isLoading={savingVoucher}>
+              Simpan Voucher
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </AdminLayout>
   );
 };

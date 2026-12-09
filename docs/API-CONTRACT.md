@@ -580,3 +580,20 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `GET /finance/payouts`: riwayat pencairan dana seluruh seller.
 - `GET /finance/returns`: seluruh pengajuan retur lintas toko.
 - `POST /finance/returns/{id}/resolve`: selesaikan retur `{ action: "refund"|"reject", finance_note? }` dan catat entri debit refund idempoten di `financial_ledger_entries`.
+
+### Moderation (`role:moderator,admin`)
+- `GET /moderation/overview`: ringkasan statistik produk, ulasan, dan sengketa retur.
+- `GET /moderation/products`: daftar produk lintas toko dengan filter status/pencarian.
+- `PATCH /moderation/products/{id}/status`: ubah status moderasi produk (`published` / `archived` / `draft`).
+- `GET /moderation/reviews`: daftar ulasan pembeli lintas toko.
+- `PATCH /moderation/reviews/{id}/status`: ubah status visibilitas ulasan (`published` / `hidden`) + hitung ulang rating toko.
+- `GET /moderation/disputes`: daftar pengajuan retur untuk mediasi sengketa.
+- `POST /moderation/disputes/{id}/escalate`: eskalasi ke tim Finance (`escalate_refund`) atau tutup sengketa (`close`).
+
+### Order Cancellation, Vouchers & Notifications
+- `POST /orders/{id}/cancel` (Buyer Auth): batalkan pesanan `pending_payment` dan lepaskan reservasi stok aktif.
+- `GET /vouchers` (Public): daftar voucher promo aktif (`BELIINHEMAT`, `DISKON10`, dll).
+- `POST /vouchers/validate` (Auth): validasi `{ code, subtotal }` dan hitung nominal potongan.
+- `POST /checkout` (Auth): mendukung field opsional `voucher_code`.
+- `GET/POST /admin/vouchers`, `PATCH /admin/vouchers/{id}/toggle`, `DELETE /admin/vouchers/{id}` (`role:admin`): manajemen voucher promo.
+- `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` (Auth): daftar notifikasi in-app dan penandaan sudah dibaca.

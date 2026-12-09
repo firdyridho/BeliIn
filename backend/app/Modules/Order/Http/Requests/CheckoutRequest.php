@@ -21,6 +21,7 @@ class CheckoutRequest extends FormRequest
             'store_shipping.*.store_id' => ['required', 'exists:stores,id'],
             'store_shipping.*.shipping_service_code' => ['required', 'string'],
             'store_shipping.*.shipping_amount' => ['required', 'integer', 'min:0'],
+            'voucher_code' => ['nullable', 'string', 'max:40'],
         ];
     }
 

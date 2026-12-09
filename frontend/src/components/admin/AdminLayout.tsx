@@ -12,11 +12,12 @@ import {
   X,
   Search,
   Shield,
+  Ticket,
 } from 'lucide-react';
 import { User } from '../../types';
 import { cn } from '../ui';
 
-export type AdminSection = 'overview' | 'sellers' | 'categories' | 'users' | 'orders';
+export type AdminSection = 'overview' | 'sellers' | 'categories' | 'users' | 'orders' | 'vouchers';
 
 interface AdminLayoutProps {
   activeSection: AdminSection;
@@ -50,6 +51,10 @@ const SECTION_TITLES: Record<AdminSection, { title: string; subtitle: string }> 
     title: 'Semua Pesanan Marketplace',
     subtitle: 'Pantau seluruh transaksi pembeli dan status pembayarannya',
   },
+  vouchers: {
+    title: 'Manajemen Voucher Promo',
+    subtitle: 'Buat kode promo potongan harga atau persentase untuk mendorong transaksi pembeli',
+  },
 };
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
@@ -80,6 +85,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'categories', label: 'Kategori Produk', icon: FolderTree },
     { id: 'users', label: 'Pengguna & Role', icon: Users },
     { id: 'orders', label: 'Semua Pesanan', icon: ShoppingCart },
+    { id: 'vouchers', label: 'Voucher Promo', icon: Ticket },
   ];
 
   const handleSelect = (section: AdminSection) => {

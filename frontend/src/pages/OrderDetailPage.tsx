@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Upload,
   MessageSquare,
+  XCircle,
 } from 'lucide-react';
 import { ordersApi } from '../api/orders';
 import { reviewsApi } from '../api/reviews';
@@ -22,7 +23,7 @@ import { formatRupiah, formatDate } from '../utils/formatters';
 import { compressImageIfNeeded, resolveMediaUrl } from '../utils/media';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { TrackingTimeline } from '../components/tracking/TrackingTimeline';
-import { Button, Modal, Skeleton, useToast, cn } from '../components/ui';
+import { Button, ConfirmDialog, Modal, Skeleton, useToast, cn } from '../components/ui';
 
 export const OrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -48,6 +49,23 @@ export const OrderDetailPage: React.FC = () => {
   const [returnEvidencePath, setReturnEvidencePath] = useState<string | null>(null);
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [submittingReturn, setSubmittingReturn] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+
+  const handleConfirmCancelOrder = async () => {
+    if (!order) return;
+    setCancellingOrder(true);
+    try {
+      await ordersApi.cancelOrder(order.id);
+      toast.success('Pesanan dibatalkan dan stok produk telah dilepaskan.');
+      setCancelConfirmOpen(false);
+      await loadDetail();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal membatalkan pesanan.');
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
 
   const loadDetail = async () => {
     if (!id) return;
@@ -176,7 +194,7 @@ export const OrderDetailPage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto py-4 sm:py-6 space-y-6 pb-20">
       {/* Top Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => navigate('/orders')}
@@ -184,7 +202,20 @@ export const OrderDetailPage: React.FC = () => {
         >
           <ArrowLeft className="w-4 h-4" /> Kembali ke Pesanan
         </button>
-        <StatusBadge type="order" status={order.status} size="md" />
+        <div className="flex items-center gap-2">
+          {(order.status === 'pending_payment' || order.status === 'pending') && (
+            <Button
+              type="button"
+              variant="danger"
+              size="xs"
+              leftIcon={<XCircle className="w-3.5 h-3.5" />}
+              onClick={() => setCancelConfirmOpen(true)}
+            >
+              Batalkan Pesanan
+            </Button>
+          )}
+          <StatusBadge type="order" status={order.status} size="md" />
+        </div>
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-8 shadow-card space-y-6">
@@ -656,6 +687,17 @@ export const OrderDetailPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={cancelConfirmOpen}
+        onClose={() => setCancelConfirmOpen(false)}
+        onConfirm={handleConfirmCancelOrder}
+        title="Batalkan Pesanan Ini?"
+        description={`Pesanan ${order.order_number} akan dibatalkan dan tagihan pembayaran tidak perlu dibayar.`}
+        confirmText="Ya, Batalkan Pesanan"
+        tone="danger"
+        isLoading={cancellingOrder}
+      />
     </div>
   );
 };

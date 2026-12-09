@@ -20,10 +20,16 @@ class CheckoutController extends Controller
 
     public function checkout(CheckoutRequest $request): JsonResponse
     {
-        $order = $this->checkoutService->checkout(
-            buyer: $request->user(),
-            data: $request->validated()
-        );
+        try {
+            $order = $this->checkoutService->checkout(
+                buyer: $request->user(),
+                data: $request->validated()
+            );
+        } catch (\Throwable $e) {
+            $status = ($e->getCode() >= 400 && $e->getCode() < 500) ? (int) $e->getCode() : 422;
+
+            return $this->errorResponse($e->getMessage(), $status);
+        }
 
         $payment = app(\App\Modules\Payment\Services\PaymentService::class)->initiatePayment($order, 'qris');
         $order->setRelation('payment', $payment);

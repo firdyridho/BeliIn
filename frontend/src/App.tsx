@@ -20,6 +20,8 @@ import { SellerDashboardPage } from './pages/SellerDashboardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { LogisticsDashboardPage } from './pages/LogisticsDashboardPage';
 import { FinanceDashboardPage } from './pages/FinanceDashboardPage';
+import { ModerationDashboardPage } from './pages/ModerationDashboardPage';
+import { StoreDetailPage } from './pages/StoreDetailPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -47,6 +49,7 @@ const AppShell: React.FC = () => {
     pathname.startsWith('/admin') ||
     pathname.startsWith('/logistics') ||
     pathname.startsWith('/finance') ||
+    pathname.startsWith('/moderation') ||
     pathname === '/login' ||
     pathname === '/register';
 
@@ -63,6 +66,8 @@ const AppShell: React.FC = () => {
         <Route path="/logistics/*" element={<LogisticsDashboardPage />} />
         <Route path="/finance" element={<FinanceDashboardPage />} />
         <Route path="/finance/*" element={<FinanceDashboardPage />} />
+        <Route path="/moderation" element={<ModerationDashboardPage />} />
+        <Route path="/moderation/*" element={<ModerationDashboardPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );
@@ -76,6 +81,7 @@ const AppShell: React.FC = () => {
           <Route path="/" element={<HomePage />} />
           <Route path="/catalog" element={<CatalogPage />} />
           <Route path="/products/:idOrSlug" element={<ProductDetailPage />} />
+          <Route path="/stores/:slug" element={<StoreDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/payment/:paymentReference" element={<PaymentPage />} />

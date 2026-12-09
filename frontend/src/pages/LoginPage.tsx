@@ -52,6 +52,8 @@ export const LoginPage: React.FC = () => {
         navigate('/admin');
       } else if (loggedUser.roles?.includes('finance')) {
         navigate('/finance');
+      } else if (loggedUser.roles?.includes('moderator')) {
+        navigate('/moderation');
       } else if (
         loggedUser.roles?.includes('anterin_operator') ||
         loggedUser.roles?.includes('courier')
@@ -292,7 +294,7 @@ export const LoginPage: React.FC = () => {
                   <span>Admin</span>
                 </button>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                 <button
                   type="button"
                   onClick={() => handleQuickFill('operator@anterin.test', 'AnterIn Operator')}
@@ -316,6 +318,14 @@ export const LoginPage: React.FC = () => {
                 >
                   <CreditCard className="w-3.5 h-3.5 shrink-0" />
                   <span>Finance</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickFill('moderator@beliin.test', 'Moderator')}
+                  className="p-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 font-semibold hover:bg-indigo-100 transition-colors inline-flex items-center justify-center gap-1"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Moderator</span>
                 </button>
               </div>
             </div>

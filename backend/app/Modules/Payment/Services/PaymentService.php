@@ -2,6 +2,7 @@
 
 namespace App\Modules\Payment\Services;
 
+use App\Modules\Auth\Models\UserNotification;
 use App\Modules\Inventory\Models\InventoryReservation;
 use App\Modules\Inventory\Services\InventoryService;
 use App\Modules\Order\Models\Order;
@@ -106,6 +107,14 @@ class PaymentService
                     'currency' => 'IDR',
                     'idempotency_key' => "LEDGER-PAY-{$providerTransactionId}",
                 ]);
+
+                UserNotification::notify(
+                    $order->buyer_id,
+                    'Pembayaran Berhasil Diterima',
+                    "Pembayaran untuk {$order->order_number} lunas. Pesanan diteruskan ke toko untuk diproses.",
+                    "/orders/{$order->id}",
+                    'success'
+                );
             } elseif (in_array($status, ['failed', 'expired'])) {
                 $payment->update(['status' => $status]);
                 $order->update(['order_status' => 'cancelled', 'cancelled_at' => now()]);

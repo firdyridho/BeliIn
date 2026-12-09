@@ -227,7 +227,16 @@ export interface CheckoutRequest {
   stores: CheckoutStorePayload[];
 }
 
-export type OrderStatus = 'pending' | 'paid' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+export type OrderStatus =
+  | 'pending'
+  | 'pending_payment'
+  | 'paid'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'completed'
+  | 'cancelled'
+  | 'refunded';
 export type SellerOrderStatus =
   | 'pending'
   | 'accepted'
