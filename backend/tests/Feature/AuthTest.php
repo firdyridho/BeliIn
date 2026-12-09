@@ -192,4 +192,26 @@ class AuthTest extends TestCase
             ])
             ->assertStatus(200);
     }
+
+    public function test_seeded_operational_accounts_can_login(): void
+    {
+        $this->seed();
+
+        foreach ([
+            ['finance@beliin.test', 'finance'],
+            ['operator@anterin.test', 'anterin_operator'],
+            ['courier@anterin.test', 'courier'],
+        ] as [$email, $expectedRole]) {
+            $res = $this->postJson('/api/v1/auth/login', [
+                'email' => $email,
+                'password' => 'password',
+            ]);
+
+            $res->assertStatus(200)
+                ->assertJsonPath('data.user.email', $email);
+
+            $roles = $res->json('data.user.roles');
+            $this->assertContains($expectedRole, $roles);
+        }
+    }
 }
