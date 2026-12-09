@@ -28,6 +28,8 @@ class ProductResource extends JsonResource
             'min_price' => (int) $minPrice,
             'max_price' => (int) $maxPrice,
             'total_stock' => (int) $this->variants->sum(fn ($variant) => $variant->inventory?->available_quantity ?? 0),
+            'average_rating' => $this->reviews_avg_rating !== null ? round((float) $this->reviews_avg_rating, 1) : 0,
+            'reviews_count' => (int) ($this->reviews_count ?? 0),
             'primary_image' => $this->images->first()?->file_path,
             'variants' => ProductVariantResource::collection($this->whenLoaded('variants')),
             'created_at' => $this->created_at?->toISOString(),

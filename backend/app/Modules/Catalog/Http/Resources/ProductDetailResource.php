@@ -26,6 +26,8 @@ class ProductDetailResource extends JsonResource
             'category' => new CategoryResource($this->whenLoaded('category')),
             'store' => new StoreResource($this->whenLoaded('store')),
             'variants' => ProductVariantResource::collection($this->whenLoaded('variants')),
+            'average_rating' => $this->reviews_avg_rating !== null ? round((float) $this->reviews_avg_rating, 1) : 0,
+            'reviews_count' => (int) ($this->reviews_count ?? 0),
             'images' => $this->images->map(fn ($img) => [
                 'id' => $img->id,
                 'file_path' => $img->file_path,

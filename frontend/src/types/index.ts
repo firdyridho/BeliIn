@@ -183,6 +183,8 @@ export interface Product {
   min_price?: number;
   max_price?: number;
   total_stock?: number;
+  average_rating?: number;
+  reviews_count?: number;
   is_active: boolean;
   store?: Store;
   category?: Category;
@@ -234,14 +236,55 @@ export type SellerOrderStatus =
   | 'shipped'
   | 'delivered'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'refunded';
 export type PaymentStatus = 'pending' | 'settled' | 'expired' | 'failed' | 'refunded';
 export type ShipmentStatus = 'pending' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'failed';
+
+export interface ProductReviewItem {
+  id: number;
+  product_id?: number;
+  product_name?: string;
+  product_slug?: string;
+  rating: number;
+  comment?: string | null;
+  images?: string[];
+  buyer_name?: string;
+  variant_name?: string | null;
+  seller_reply?: string | null;
+  seller_replied_at?: string | null;
+  created_at?: string;
+}
+
+export interface ReturnRequestItem {
+  id: number;
+  return_number: string;
+  order_id: number;
+  order_number?: string;
+  seller_order_id: number;
+  seller_order_number?: string;
+  store_id?: number;
+  store_name?: string;
+  buyer_id?: number;
+  buyer_name?: string;
+  buyer_email?: string;
+  reason_code: 'damaged' | 'wrong_item' | 'not_as_described' | 'missing_parts' | 'other' | string;
+  reason_detail: string;
+  evidence_image?: string | null;
+  refund_amount: number;
+  status: 'requested' | 'seller_approved' | 'seller_rejected' | 'refunded' | 'closed' | string;
+  seller_note?: string | null;
+  finance_note?: string | null;
+  resolved_by_name?: string | null;
+  resolved_at?: string | null;
+  created_at?: string;
+}
 
 export interface OrderItem {
   id: number;
   seller_order_id?: number;
   product_id: number;
+  product_slug?: string;
   product_variant_id?: number;
   name?: string;
   product_name?: string;
@@ -250,6 +293,7 @@ export interface OrderItem {
   quantity: number;
   subtotal?: number;
   line_total?: number;
+  review?: ProductReviewItem | null;
 }
 
 export interface ShipmentTrackingEvent {
@@ -300,6 +344,7 @@ export interface SellerOrder {
   store?: Store;
   items?: OrderItem[];
   shipment?: Shipment;
+  return_request?: ReturnRequestItem | null;
   created_at?: string;
 }
 

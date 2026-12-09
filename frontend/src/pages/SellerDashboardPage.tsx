@@ -23,10 +23,15 @@ import {
   LayoutGrid,
   List as ListIcon,
   CreditCard,
+  RotateCcw,
+  Star,
+  MessageSquare,
 } from 'lucide-react';
 import { sellerApi } from '../api/seller';
 import { ordersApi } from '../api/orders';
 import { catalogApi } from '../api/catalog';
+import { reviewsApi, SellerReviewsResponse } from '../api/reviews';
+import { returnsApi, RETURN_REASON_LABELS, RETURN_STATUS_LABELS } from '../api/returns';
 import { useAuthStore } from '../store/authStore';
 import {
   SellerOrder,
@@ -36,6 +41,7 @@ import {
   SellerInventoryItem,
   Category,
   SellerFinanceResponse,
+  ReturnRequestItem,
 } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
@@ -45,7 +51,7 @@ import { SellerProductEditor } from '../components/seller/SellerProductEditor';
 import { SellerStockModal } from '../components/seller/SellerStockModal';
 import { SellerCardsSection } from '../components/seller/SellerCardsSection';
 import { SellerFinanceSection } from '../components/seller/SellerFinanceSection';
-import { Button, ConfirmDialog, EmptyState, Skeleton, useToast, cn } from '../components/ui';
+import { Button, ConfirmDialog, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
 const EMPTY_FINANCE: SellerFinanceResponse = {
   summary: {
@@ -80,6 +86,19 @@ export const SellerDashboardPage: React.FC = () => {
   const [inventory, setInventory] = useState<SellerInventoryItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [finance, setFinance] = useState<SellerFinanceResponse>(EMPTY_FINANCE);
+  const [sellerReturns, setSellerReturns] = useState<ReturnRequestItem[]>([]);
+  const [sellerReviews, setSellerReviews] = useState<SellerReviewsResponse | null>(null);
+
+  // Return Response Modal
+  const [respondingReturn, setRespondingReturn] = useState<ReturnRequestItem | null>(null);
+  const [returnDecision, setReturnDecision] = useState<'approve' | 'reject'>('approve');
+  const [sellerReturnNote, setSellerReturnNote] = useState('');
+  const [submittingReturnResp, setSubmittingReturnResp] = useState(false);
+
+  // Reply Review Modal
+  const [replyTargetId, setReplyTargetId] = useState<number | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [submittingReply, setSubmittingReply] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
@@ -131,11 +150,13 @@ export const SellerDashboardPage: React.FC = () => {
       }
 
       if (storeData && appData?.status !== 'pending' && appData?.status !== 'rejected') {
-        const [ordersRes, productsRes, invRes, finRes] = await Promise.allSettled([
+        const [ordersRes, productsRes, invRes, finRes, retRes, revRes] = await Promise.allSettled([
           ordersApi.getSellerOrders(),
           sellerApi.getMyProducts(),
           sellerApi.getInventory(),
           sellerApi.getFinanceSummary(),
+          returnsApi.getSellerReturns(),
+          reviewsApi.getSellerReviews(),
         ]);
 
         setOrders(ordersRes.status === 'fulfilled' ? ordersRes.value.data || [] : []);
@@ -144,11 +165,15 @@ export const SellerDashboardPage: React.FC = () => {
         setFinance(
           finRes.status === 'fulfilled' && finRes.value.data ? finRes.value.data : EMPTY_FINANCE
         );
+        setSellerReturns(retRes.status === 'fulfilled' ? retRes.value.data || [] : []);
+        setSellerReviews(revRes.status === 'fulfilled' ? revRes.value.data || null : null);
       } else {
         setOrders([]);
         setProducts([]);
         setInventory([]);
         setFinance(EMPTY_FINANCE);
+        setSellerReturns([]);
+        setSellerReviews(null);
       }
     } finally {
       setLoading(false);
@@ -230,6 +255,47 @@ export const SellerDashboardPage: React.FC = () => {
       toast.error(err.response?.data?.message || 'Gagal memproses pengiriman dengan AnterIn.');
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleRespondReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!respondingReturn) return;
+    setSubmittingReturnResp(true);
+    try {
+      await returnsApi.respondReturn(respondingReturn.id, {
+        decision: returnDecision,
+        seller_note: sellerReturnNote.trim() || undefined,
+      });
+      toast.success(
+        returnDecision === 'approve'
+          ? 'Retur disetujui dan diteruskan ke Finance.'
+          : 'Pengajuan retur ditolak.'
+      );
+      setRespondingReturn(null);
+      setSellerReturnNote('');
+      await loadDashboardData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal memproses tanggapan retur.');
+    } finally {
+      setSubmittingReturnResp(false);
+    }
+  };
+
+  const handleReplyReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyTargetId || !replyText.trim()) return;
+    setSubmittingReply(true);
+    try {
+      await reviewsApi.replyReview(replyTargetId, replyText.trim());
+      toast.success('Balasan ulasan berhasil disimpan.');
+      setReplyTargetId(null);
+      setReplyText('');
+      await loadDashboardData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengirim balasan.');
+    } finally {
+      setSubmittingReply(false);
     }
   };
 
@@ -377,6 +443,8 @@ export const SellerDashboardPage: React.FC = () => {
       onSearchChange={setSearchQuery}
       pendingOrdersCount={kpis.needPacking}
       lowStockCount={kpis.lowStockCount}
+      pendingReturnsCount={sellerReturns.filter((r) => r.status === 'requested').length}
+      unrepliedReviewsCount={sellerReviews?.summary.unreplied_count || 0}
       hasPayoutAccount={finance.summary.has_payout_account}
       onQuickAddProduct={handleOpenCreateProduct}
       onLogout={handleLogout}
@@ -1306,6 +1374,238 @@ export const SellerDashboardPage: React.FC = () => {
             </div>
           )}
 
+          {/* ================= RETURNS SECTION ================= */}
+          {activeSection === 'returns' && (
+            <div className="space-y-5">
+              {sellerReturns.length === 0 ? (
+                <EmptyState
+                  icon={<RotateCcw className="w-6 h-6" />}
+                  title="Belum Ada Pengajuan Retur"
+                  description="Jika ada pembeli mengajukan pengembalian barang atau komplain, daftarnya akan tampil di sini."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {sellerReturns.map((ret) => {
+                    const meta = RETURN_STATUS_LABELS[ret.status] || {
+                      label: ret.status,
+                      tone: 'bg-slate-100 text-slate-700 border-slate-200',
+                    };
+                    return (
+                      <div
+                        key={ret.id}
+                        className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-mono font-extrabold text-ink-primary">
+                                {ret.return_number}
+                              </span>
+                              <span className="text-xs text-ink-secondary">
+                                • Paket {ret.seller_order_number}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-ink-secondary mt-0.5">
+                              Pembeli: <strong className="text-ink-primary">{ret.buyer_name}</strong> •{' '}
+                              {ret.created_at ? formatDate(ret.created_at) : '-'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-black text-brand-700">
+                              {formatRupiah(ret.refund_amount)}
+                            </span>
+                            <span
+                              className={cn(
+                                'px-2.5 py-0.5 rounded-md border text-[11px] font-bold',
+                                meta.tone
+                              )}
+                            >
+                              {meta.label}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-xs space-y-1.5">
+                          <p className="text-ink-secondary">
+                            Alasan:{' '}
+                            <strong className="text-ink-primary">
+                              {RETURN_REASON_LABELS[ret.reason_code] || ret.reason_code}
+                            </strong>
+                          </p>
+                          <p className="text-ink-primary leading-relaxed">{ret.reason_detail}</p>
+                          {ret.evidence_image && (
+                            <a
+                              href={resolveMediaUrl(ret.evidence_image)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block text-[11px] font-bold text-brand-600 underline"
+                            >
+                              Lihat Foto Bukti Pembeli
+                            </a>
+                          )}
+                          {ret.seller_note && (
+                            <p className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-ink-secondary">
+                              Catatan Toko: {ret.seller_note}
+                            </p>
+                          )}
+                          {ret.finance_note && (
+                            <p className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-700">
+                              Catatan Finance: {ret.finance_note}
+                            </p>
+                          )}
+                        </div>
+
+                        {ret.status === 'requested' && (
+                          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setRespondingReturn(ret);
+                                setReturnDecision('reject');
+                                setSellerReturnNote('');
+                              }}
+                            >
+                              Tolak Pengajuan
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setRespondingReturn(ret);
+                                setReturnDecision('approve');
+                                setSellerReturnNote('');
+                              }}
+                            >
+                              Setujui Retur
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= REVIEWS SECTION ================= */}
+          {activeSection === 'reviews' && (
+            <div className="space-y-5">
+              {sellerReviews && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card">
+                    <span className="text-xs font-semibold text-ink-secondary">Rating Toko</span>
+                    <p className="text-2xl font-black text-ink-primary mt-1 flex items-center gap-1.5">
+                      <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                      {sellerReviews.summary.average_rating}
+                    </p>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card">
+                    <span className="text-xs font-semibold text-ink-secondary">Total Ulasan</span>
+                    <p className="text-2xl font-black text-ink-primary mt-1">
+                      {sellerReviews.summary.total_reviews}
+                    </p>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card">
+                    <span className="text-xs font-semibold text-ink-secondary">Belum Dibalas</span>
+                    <p className="text-2xl font-black text-amber-600 mt-1">
+                      {sellerReviews.summary.unreplied_count}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {!sellerReviews || sellerReviews.reviews.length === 0 ? (
+                <EmptyState
+                  icon={<Star className="w-6 h-6" />}
+                  title="Belum Ada Ulasan Pembeli"
+                  description="Ulasan produk akan tampil di sini setelah pembeli menilai pesanan yang sudah diterima."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {sellerReviews.reviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-ink-primary">{rev.product_name}</p>
+                          <p className="text-[11px] text-ink-secondary">
+                            Oleh <strong>{rev.buyer_name}</strong>
+                            {rev.variant_name ? ` • Varian ${rev.variant_name}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <Star
+                              key={s}
+                              className={cn(
+                                'w-3.5 h-3.5',
+                                s <= rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'
+                              )}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {rev.comment && (
+                        <p className="text-xs text-ink-primary leading-relaxed">{rev.comment}</p>
+                      )}
+
+                      {rev.images && rev.images.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {rev.images.map((img, i) => (
+                            <a
+                              key={i}
+                              href={resolveMediaUrl(img)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="w-14 h-14 rounded-xl border border-slate-200 overflow-hidden block"
+                            >
+                              <img
+                                src={resolveMediaUrl(img)}
+                                alt="Foto ulasan"
+                                className="w-full h-full object-cover"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+
+                      {rev.seller_reply ? (
+                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
+                          <span className="font-bold text-brand-700 flex items-center gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5" /> Balasan Anda
+                          </span>
+                          <p className="text-ink-secondary">{rev.seller_reply}</p>
+                        </div>
+                      ) : (
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            leftIcon={<MessageSquare className="w-3.5 h-3.5" />}
+                            onClick={() => {
+                              setReplyTargetId(rev.id);
+                              setReplyText('');
+                            }}
+                          >
+                            Balas Ulasan
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* ================= FINANCE SECTION ================= */}
           {activeSection === 'finance' && (
             <SellerFinanceSection
@@ -1388,6 +1688,78 @@ export const SellerDashboardPage: React.FC = () => {
         tone="danger"
         isLoading={deletingBusy}
       />
+
+      <Modal
+        isOpen={!!respondingReturn}
+        onClose={() => setRespondingReturn(null)}
+        title={returnDecision === 'approve' ? 'Setujui Pengajuan Retur' : 'Tolak Pengajuan Retur'}
+        description={respondingReturn ? `${respondingReturn.return_number} • ${formatRupiah(respondingReturn.refund_amount)}` : undefined}
+        size="md"
+      >
+        <form onSubmit={handleRespondReturn} className="space-y-4">
+          <div>
+            <label className="text-xs font-semibold text-ink-primary block mb-1.5">
+              Catatan Toko untuk Pembeli &amp; Tim Finance
+            </label>
+            <textarea
+              rows={3}
+              required={returnDecision === 'reject'}
+              value={sellerReturnNote}
+              onChange={(e) => setSellerReturnNote(e.target.value)}
+              placeholder={
+                returnDecision === 'approve'
+                  ? 'Contoh: Bukti diterima, silakan tim Finance mencairkan dana refund.'
+                  : 'Jelaskan alasan penolakan retur secara jelas...'
+              }
+              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="md" onClick={() => setRespondingReturn(null)}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant={returnDecision === 'approve' ? 'primary' : 'danger'}
+              size="md"
+              isLoading={submittingReturnResp}
+            >
+              {returnDecision === 'approve' ? 'Konfirmasi Setujui' : 'Konfirmasi Tolak'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!replyTargetId}
+        onClose={() => setReplyTargetId(null)}
+        title="Balas Ulasan Pembeli"
+        size="md"
+      >
+        <form onSubmit={handleReplyReview} className="space-y-4">
+          <div>
+            <label className="text-xs font-semibold text-ink-primary block mb-1.5">
+              Tulis Balasan Toko
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              placeholder="Ucapkan terima kasih atau tanggapi masukan pembeli secara profesional..."
+              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="md" onClick={() => setReplyTargetId(null)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="md" isLoading={submittingReply}>
+              Kirim Balasan
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </SellerLayout>
   );
 };

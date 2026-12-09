@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Store, ShoppingBag, Heart, Eye, ArrowUpRight, Truck } from 'lucide-react';
+import { Store, ShoppingBag, Heart, Eye, ArrowUpRight, Truck, Star } from 'lucide-react';
 import { Product } from '../../types';
 import { formatRupiah } from '../../utils/formatters';
 import { resolveMediaUrl } from '../../utils/media';
@@ -118,6 +118,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
                   {product.name}
                 </h3>
               </Link>
+
+              {(product.reviews_count ?? 0) > 0 && (
+                <div className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  <span className="font-bold text-ink-primary">{product.average_rating}</span>
+                  <span>({product.reviews_count} ulasan)</span>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 text-[11px] text-anterin-700 font-medium">
                 <Truck className="w-3.5 h-3.5 text-anterin-500" />
@@ -261,6 +269,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
                 {product.name}
               </h3>
             </Link>
+            {(product.reviews_count ?? 0) > 0 && (
+              <div className="mt-1.5 flex items-center gap-1 text-[11px] text-ink-secondary">
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
+                <span className="font-bold text-ink-primary">{product.average_rating}</span>
+                <span>({product.reviews_count})</span>
+              </div>
+            )}
           </div>
 
           {/* Pricing & CTA */}

@@ -6,11 +6,14 @@ use App\Modules\Auth\Http\Controllers\AddressController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Catalog\Http\Controllers\MediaController;
 use App\Modules\Catalog\Http\Controllers\PublicCatalogController;
+use App\Modules\Catalog\Http\Controllers\ReviewController;
 use App\Modules\Catalog\Http\Controllers\SellerProductController;
 use App\Modules\Inventory\Http\Controllers\SellerInventoryController;
 use App\Modules\Order\Http\Controllers\CartController;
 use App\Modules\Order\Http\Controllers\CheckoutController;
 use App\Modules\Order\Http\Controllers\OrderController;
+use App\Modules\Order\Http\Controllers\ReturnRequestController;
+use App\Modules\Payment\Http\Controllers\FinanceDashboardController;
 use App\Modules\Payment\Http\Controllers\PaymentController;
 use App\Modules\Payment\Http\Controllers\PaymentWebhookController;
 use App\Modules\Seller\Http\Controllers\AdminSellerReviewController;
@@ -53,6 +56,7 @@ Route::get('/categories', [PublicCatalogController::class, 'categories']);
 Route::get('/categories/{slug}', [PublicCatalogController::class, 'categoryBySlug']);
 Route::get('/products', [PublicCatalogController::class, 'products']);
 Route::get('/products/{slug}', [PublicCatalogController::class, 'productBySlug']);
+Route::get('/products/{idOrSlug}/reviews', [ReviewController::class, 'productReviews']);
 Route::get('/stores/{slug}', [PublicCatalogController::class, 'storeBySlug']);
 Route::get('/stores/{slug}/products', [PublicCatalogController::class, 'storeProducts']);
 
@@ -87,6 +91,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/payments/{orderId}/initiate', [PaymentController::class, 'initiate']);
     Route::get('/payments/{idOrRef}', [PaymentController::class, 'show']);
     Route::post('/payments/{idOrRef}/simulate-pay', [PaymentController::class, 'simulatePay']);
+
+    // Buyer Product Reviews & Return Requests
+    Route::post('/reviews/media/upload', [ReviewController::class, 'uploadMedia']);
+    Route::post('/reviews', [ReviewController::class, 'store']);
+    Route::post('/returns/media/upload', [ReturnRequestController::class, 'uploadEvidence']);
+    Route::get('/returns', [ReturnRequestController::class, 'buyerIndex']);
+    Route::post('/returns', [ReturnRequestController::class, 'store']);
 });
 
 // Payment Webhook (Public with signature check)
@@ -121,6 +132,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/seller/payout-accounts/{id}/default', [SellerFinanceController::class, 'setDefaultPayoutAccount']);
     Route::delete('/seller/payout-accounts/{id}', [SellerFinanceController::class, 'destroyPayoutAccount']);
     Route::post('/seller/payouts', [SellerFinanceController::class, 'requestPayout']);
+
+    // Seller Reviews & Return Management
+    Route::get('/seller/reviews', [ReviewController::class, 'sellerIndex']);
+    Route::post('/seller/reviews/{id}/reply', [ReviewController::class, 'sellerReply']);
+    Route::get('/seller/returns', [ReturnRequestController::class, 'sellerIndex']);
+    Route::post('/seller/returns/{id}/respond', [ReturnRequestController::class, 'sellerRespond']);
 });
 
 // Admin Review & Management Routes (Strict admin role protected)
@@ -150,4 +167,13 @@ Route::prefix('logistics')->middleware(['auth:sanctum', 'role:anterin_operator,c
 
     Route::post('/shipments/{id}/assign', [LogisticsController::class, 'assignCourier'])
         ->middleware('role:anterin_operator,admin');
+});
+
+// Platform Finance & Refund Resolution Routes (Strict finance / admin role protected)
+Route::prefix('finance')->middleware(['auth:sanctum', 'role:finance,admin'])->group(function () {
+    Route::get('/overview', [FinanceDashboardController::class, 'overview']);
+    Route::get('/ledger', [FinanceDashboardController::class, 'ledger']);
+    Route::get('/payouts', [FinanceDashboardController::class, 'payouts']);
+    Route::get('/returns', [FinanceDashboardController::class, 'returns']);
+    Route::post('/returns/{id}/resolve', [FinanceDashboardController::class, 'resolveReturn']);
 });

@@ -125,6 +125,11 @@ const STATUS_MAP: Record<StatusBadgeProps['type'], Record<string, BadgeStyle>> =
       colorClasses: 'bg-rose-50 text-rose-700 border-rose-200/80',
       dotClass: 'bg-rose-500',
     },
+    refunded: {
+      label: 'Dana Dikembalikan',
+      colorClasses: 'bg-slate-100 text-slate-700 border-slate-200',
+      dotClass: 'bg-slate-500',
+    },
   },
   payment: {
     pending: {

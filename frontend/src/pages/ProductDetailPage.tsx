@@ -13,14 +13,17 @@ import {
   Minus,
   Plus,
   MapPin,
+  Star,
+  MessageSquare,
 } from 'lucide-react';
 import { catalogApi } from '../api/catalog';
 import { cartApi } from '../api/cart';
 import { checkoutApi } from '../api/checkout';
+import { reviewsApi, ProductReviewsResponse } from '../api/reviews';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { Product, ProductVariant, ShippingServiceOption } from '../types';
-import { formatRupiah } from '../utils/formatters';
+import { formatRupiah, formatDate } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { useWishlist } from '../utils/wishlist';
 import { Button, Modal, Skeleton, useToast, cn } from '../components/ui';
@@ -54,35 +57,49 @@ export const ProductDetailPage: React.FC = () => {
   const [estCity, setEstCity] = useState('Jakarta Selatan');
   const [estRates, setEstRates] = useState<ShippingServiceOption[]>([]);
   const [loadingRates, setLoadingRates] = useState(false);
+  const [reviewsData, setReviewsData] = useState<ProductReviewsResponse | null>(null);
+  const [loadingReviews, setLoadingReviews] = useState(false);
 
   useEffect(() => {
     async function loadProduct() {
       if (!idOrSlug) return;
       setLoading(true);
+      setLoadingReviews(true);
       try {
-        const res = await catalogApi.getProduct(idOrSlug);
-        const prod = res.data as any;
-        setProduct(prod);
+        const [res, revRes] = await Promise.allSettled([
+          catalogApi.getProduct(idOrSlug),
+          reviewsApi.getProductReviews(idOrSlug),
+        ]);
+        const prod = res.status === 'fulfilled' ? (res.value.data as any) : null;
+        if (prod) {
+          setProduct(prod);
 
-        const firstImg =
-          resolveMediaUrl(
-            prod?.primary_image ||
-              prod?.images?.[0]?.file_path ||
-              prod?.images?.[0]?.image_url ||
-              null
-          ) || null;
-        setActiveImage(firstImg);
+          const firstImg =
+            resolveMediaUrl(
+              prod?.primary_image ||
+                prod?.images?.[0]?.file_path ||
+                prod?.images?.[0]?.image_url ||
+                null
+            ) || null;
+          setActiveImage(firstImg);
 
-        if (prod?.variants && prod.variants.length > 0) {
-          const initial =
-            prod.variants.find((v: any) => (v.available_quantity ?? v.stock ?? 10) > 0) ||
-            prod.variants[0];
-          setSelectedVariant(initial);
+          if (prod?.variants && prod.variants.length > 0) {
+            const initial =
+              prod.variants.find((v: any) => (v.available_quantity ?? v.stock ?? 10) > 0) ||
+              prod.variants[0];
+            setSelectedVariant(initial);
+          }
+        }
+        if (revRes.status === 'fulfilled') {
+          setReviewsData(revRes.value.data);
+        } else {
+          setReviewsData(null);
         }
       } catch (err) {
         console.error(err);
       } finally {
         setLoading(false);
+        setLoadingReviews(false);
       }
     }
     loadProduct();
@@ -328,6 +345,18 @@ export const ProductDetailPage: React.FC = () => {
                 {product.name}
               </h1>
               <div className="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
+                {(reviewsData?.summary?.reviews_count || product.reviews_count || 0) > 0 && (
+                  <>
+                    <span className="inline-flex items-center gap-1 font-bold text-ink-primary">
+                      <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                      {reviewsData?.summary?.average_rating ?? product.average_rating}
+                      <span className="font-normal text-ink-secondary">
+                        ({reviewsData?.summary?.reviews_count ?? product.reviews_count} ulasan)
+                      </span>
+                    </span>
+                    <span>•</span>
+                  </>
+                )}
                 <span>
                   Kategori: <strong className="text-ink-primary">{product.category?.name || 'Umum'}</strong>
                 </span>
@@ -573,6 +602,155 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Product Reviews Section */}
+      <section className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-8 shadow-card space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h2 className="text-base sm:text-lg font-extrabold text-ink-primary">
+              Ulasan Pembeli
+            </h2>
+            <p className="text-xs text-ink-secondary mt-0.5">
+              Penilaian terverifikasi dari pembeli yang sudah menerima produk ini
+            </p>
+          </div>
+          {reviewsData && reviewsData.summary.reviews_count > 0 && (
+            <div className="flex items-center gap-2 text-sm font-extrabold text-ink-primary">
+              <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+              <span>{reviewsData.summary.average_rating}</span>
+              <span className="text-xs font-medium text-ink-secondary">
+                / 5.0 ({reviewsData.summary.reviews_count} ulasan)
+              </span>
+            </div>
+          )}
+        </div>
+
+        {loadingReviews ? (
+          <div className="space-y-3">
+            <Skeleton className="h-24 w-full rounded-2xl" />
+            <Skeleton className="h-24 w-full rounded-2xl" />
+          </div>
+        ) : !reviewsData || reviewsData.summary.reviews_count === 0 ? (
+          <div className="py-8 text-center text-xs text-ink-secondary">
+            Belum ada ulasan untuk produk ini. Jadilah yang pertama memberi ulasan setelah pesanan tiba.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Rating Breakdown */}
+            <div className="lg:col-span-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3 h-fit">
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-black text-ink-primary">
+                  {reviewsData.summary.average_rating}
+                </span>
+                <span className="text-xs text-ink-secondary">dari 5 bintang</span>
+              </div>
+              <div className="space-y-1.5">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const count = reviewsData.summary.distribution[String(star)] || 0;
+                  const pct =
+                    reviewsData.summary.reviews_count > 0
+                      ? Math.round((count / reviewsData.summary.reviews_count) * 100)
+                      : 0;
+                  return (
+                    <div key={star} className="flex items-center gap-2 text-xs">
+                      <span className="w-8 inline-flex items-center gap-1 font-semibold text-ink-secondary">
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                        {star}
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          className="h-full bg-amber-400 rounded-full"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="w-7 text-right text-[11px] font-semibold text-ink-secondary">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Review Cards */}
+            <div className="lg:col-span-8 space-y-4">
+              {reviewsData.reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="p-4 rounded-2xl border border-slate-200/80 bg-white space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-ink-primary">{rev.buyer_name}</p>
+                      {rev.variant_name && (
+                        <p className="text-[11px] text-ink-secondary">Varian: {rev.variant_name}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={cn(
+                              'w-3.5 h-3.5',
+                              s <= rev.rating
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-200'
+                            )}
+                          />
+                        ))}
+                      </div>
+                      {rev.created_at && (
+                        <span className="text-[11px] text-ink-muted">
+                          {formatDate(rev.created_at)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {rev.comment && (
+                    <p className="text-xs sm:text-sm text-ink-primary leading-relaxed">
+                      {rev.comment}
+                    </p>
+                  )}
+
+                  {rev.images && rev.images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rev.images.map((imgPath, idx) => {
+                        const url = resolveMediaUrl(imgPath);
+                        if (!url) return null;
+                        return (
+                          <a
+                            key={idx}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-16 h-16 rounded-xl border border-slate-200 overflow-hidden block hover:opacity-90"
+                          >
+                            <img src={url} alt="Foto ulasan" className="w-full h-full object-cover" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {rev.seller_reply && (
+                    <div className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
+                      <p className="text-[11px] font-bold text-brand-700 flex items-center gap-1.5">
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        Balasan Penjual
+                      </p>
+                      <p className="text-xs text-ink-secondary leading-relaxed">
+                        {rev.seller_reply}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Sticky Mobile CTA Bar */}
       <div className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 shadow-elevated flex items-center gap-2.5">

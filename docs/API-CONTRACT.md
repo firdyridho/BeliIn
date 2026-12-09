@@ -548,3 +548,35 @@ kondisi, dan histori status.
 -   Frontend dan backend menyepakati kontrak sebelum implementasi fitur.
 -   Setiap endpoint wajib memiliki request schema, response schema,
     permission, error cases, dan test.
+
+## 21. Addendum Implementasi Aktif (Reviews, Returns, Logistics, Finance)
+
+Endpoint berikut aktif pada prefix `/api/v1`:
+
+### Product Reviews
+- `GET /products/{idOrSlug}/reviews` (Public): daftar ulasan `published`, rata-rata rating, dan distribusi 1–5 bintang.
+- `POST /reviews/media/upload` (Buyer Auth, `multipart/form-data` field `image`): upload foto ulasan ke `/api/v1/media/reviews/...`.
+- `POST /reviews` (Buyer Auth): kirim ulasan `{ order_item_id, rating, comment?, images? }` setelah `seller_status` mencapai `delivered`/`completed`.
+- `GET /seller/reviews` (Seller Auth): daftar ulasan toko dan metrik ringkasan.
+- `POST /seller/reviews/{id}/reply` (Seller Auth): kirim balasan `{ reply }` untuk ulasan toko.
+
+### Return & Refund Requests
+- `POST /returns/media/upload` (Buyer Auth, `multipart/form-data` field `image`): upload bukti retur ke `/api/v1/media/returns/...`.
+- `GET /returns` (Buyer Auth): daftar pengajuan retur pembeli.
+- `POST /returns` (Buyer Auth): buat pengajuan `{ seller_order_id, reason_code, reason_detail, evidence_image? }` untuk paket `delivered`/`completed`.
+- `GET /seller/returns` (Seller Auth): daftar pengajuan retur yang masuk ke toko.
+- `POST /seller/returns/{id}/respond` (Seller Auth): tanggapi `{ decision: "approve"|"reject", seller_note? }`.
+
+### AnterIn Logistics Panel (`role:anterin_operator,courier,admin`)
+- `GET /logistics/overview`: ringkasan metrik pengiriman & daftar kurir aktif.
+- `GET /logistics/shipments`: daftar resi & pengiriman AnterIn.
+- `POST /logistics/shipments/{id}/assign` (`anterin_operator`/`admin`): tugaskan `{ courier_id }`.
+- `POST /logistics/media/upload`: upload foto bukti pengiriman.
+- `POST /logistics/shipments/{id}/events`: update status `{ event_code, location, description, delivery_proof_image?, delivery_proof_note? }`.
+
+### Platform Finance & Refund Resolution (`role:finance,admin`)
+- `GET /finance/overview`: ringkasan dana masuk, komisi 5%, biaya layanan, payout seller, refund, saldo kas bersih, dan tren 6 bulan.
+- `GET /finance/ledger`: buku besar keuangan (`payment_received`, `commission_fee`, `seller_payout`, `refund`).
+- `GET /finance/payouts`: riwayat pencairan dana seluruh seller.
+- `GET /finance/returns`: seluruh pengajuan retur lintas toko.
+- `POST /finance/returns/{id}/resolve`: selesaikan retur `{ action: "refund"|"reject", finance_note? }` dan catat entri debit refund idempoten di `financial_ledger_entries`.

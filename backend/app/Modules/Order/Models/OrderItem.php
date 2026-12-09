@@ -3,10 +3,12 @@
 namespace App\Modules\Order\Models;
 
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductReview;
 use App\Modules\Catalog\Models\ProductVariant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OrderItem extends Model
 {
@@ -50,5 +52,10 @@ class OrderItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(ProductReview::class, 'order_item_id');
     }
 }

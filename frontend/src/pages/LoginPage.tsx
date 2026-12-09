@@ -50,6 +50,8 @@ export const LoginPage: React.FC = () => {
         navigate(redirectParam);
       } else if (loggedUser.roles?.includes('admin')) {
         navigate('/admin');
+      } else if (loggedUser.roles?.includes('finance')) {
+        navigate('/finance');
       } else if (
         loggedUser.roles?.includes('anterin_operator') ||
         loggedUser.roles?.includes('courier')
@@ -290,22 +292,30 @@ export const LoginPage: React.FC = () => {
                   <span>Admin</span>
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
                 <button
                   type="button"
                   onClick={() => handleQuickFill('operator@anterin.test', 'AnterIn Operator')}
-                  className="p-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-100 font-semibold hover:bg-rose-100 transition-colors inline-flex items-center justify-center gap-1.5"
+                  className="p-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-100 font-semibold hover:bg-rose-100 transition-colors inline-flex items-center justify-center gap-1"
                 >
                   <Truck className="w-3.5 h-3.5 shrink-0" />
-                  <span>Operator AnterIn</span>
+                  <span>Operator</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleQuickFill('courier@anterin.test', 'Kurir AnterIn')}
-                  className="p-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-100 font-semibold hover:bg-amber-100 transition-colors inline-flex items-center justify-center gap-1.5"
+                  className="p-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-100 font-semibold hover:bg-amber-100 transition-colors inline-flex items-center justify-center gap-1"
                 >
                   <Truck className="w-3.5 h-3.5 shrink-0" />
-                  <span>Kurir AnterIn</span>
+                  <span>Kurir</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickFill('finance@beliin.test', 'Finance Platform')}
+                  className="p-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 font-semibold hover:bg-emerald-100 transition-colors inline-flex items-center justify-center gap-1"
+                >
+                  <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                  <span>Finance</span>
                 </button>
               </div>
             </div>

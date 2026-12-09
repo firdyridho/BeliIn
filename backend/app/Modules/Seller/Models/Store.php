@@ -3,6 +3,8 @@
 namespace App\Modules\Seller\Models;
 
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductReview;
+use App\Modules\Order\Models\ReturnRequest;
 use App\Modules\Order\Models\SellerOrder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -54,5 +56,15 @@ class Store extends Model
     public function sellerOrders(): HasMany
     {
         return $this->hasMany(SellerOrder::class);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class);
+    }
+
+    public function returnRequests(): HasMany
+    {
+        return $this->hasMany(ReturnRequest::class);
     }
 }

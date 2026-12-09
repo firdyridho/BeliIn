@@ -21,8 +21,10 @@ class OrderController extends Controller
     public function index(Request $request): JsonResponse
     {
         $orders = Order::with([
-            'sellerOrders.items',
+            'sellerOrders.items.product',
+            'sellerOrders.items.review',
             'sellerOrders.store',
+            'sellerOrders.returnRequest',
             'sellerOrders.shipment.provider',
             'sellerOrders.shipment.service',
             'sellerOrders.shipment.trackingEvents',
@@ -51,8 +53,10 @@ class OrderController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $order = Order::with([
-            'sellerOrders.items',
+            'sellerOrders.items.product',
+            'sellerOrders.items.review',
             'sellerOrders.store',
+            'sellerOrders.returnRequest',
             'sellerOrders.shipment.provider',
             'sellerOrders.shipment.service',
             'sellerOrders.shipment.trackingEvents',

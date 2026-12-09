@@ -35,6 +35,8 @@ class PublicCatalogController extends Controller
     public function products(Request $request): JsonResponse
     {
         $query = Product::with(['store', 'category', 'variants', 'images'])
+            ->withCount(['reviews' => fn ($q) => $q->where('status', 'published')])
+            ->withAvg(['reviews' => fn ($q) => $q->where('status', 'published')], 'rating')
             ->where('status', 'published');
 
         if ($request->filled('q') || $request->filled('search')) {
@@ -86,6 +88,8 @@ class PublicCatalogController extends Controller
     public function productBySlug(string $slug): JsonResponse
     {
         $product = Product::with(['store', 'category', 'variants.inventory', 'images'])
+            ->withCount(['reviews' => fn ($q) => $q->where('status', 'published')])
+            ->withAvg(['reviews' => fn ($q) => $q->where('status', 'published')], 'rating')
             ->where('slug', $slug)
             ->where('status', 'published')
             ->firstOrFail();
@@ -105,6 +109,8 @@ class PublicCatalogController extends Controller
         $store = Store::where('slug', $slug)->where('status', 'active')->firstOrFail();
 
         $products = Product::with(['category', 'variants', 'images'])
+            ->withCount(['reviews' => fn ($q) => $q->where('status', 'published')])
+            ->withAvg(['reviews' => fn ($q) => $q->where('status', 'published')], 'rating')
             ->where('store_id', $store->id)
             ->where('status', 'published')
             ->latest()

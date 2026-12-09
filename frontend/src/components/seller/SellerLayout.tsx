@@ -17,6 +17,8 @@ import {
   Plus,
   Store as StoreIcon,
   ExternalLink,
+  RotateCcw,
+  Star,
 } from 'lucide-react';
 import { Store, User } from '../../types';
 import { cn } from '../ui';
@@ -27,6 +29,8 @@ export type SellerSection =
   | 'products'
   | 'orders'
   | 'inventory'
+  | 'returns'
+  | 'reviews'
   | 'finance'
   | 'cards'
   | 'settings';
@@ -41,6 +45,8 @@ interface SellerLayoutProps {
   onSearchChange: (q: string) => void;
   pendingOrdersCount: number;
   lowStockCount: number;
+  pendingReturnsCount?: number;
+  unrepliedReviewsCount?: number;
   hasPayoutAccount: boolean;
   onQuickAddProduct: () => void;
   onLogout: () => void;
@@ -68,6 +74,14 @@ const SECTION_TITLES: Record<SellerSection, { title: string; subtitle: string }>
     title: 'Inventori & Stok',
     subtitle: 'Kontrol stok tersedia, stok direservasi checkout, dan restock varian',
   },
+  returns: {
+    title: 'Retur & Komplain Pembeli',
+    subtitle: 'Tinjau pengajuan retur barang rusak/tidak sesuai dan berikan tanggapan toko',
+  },
+  reviews: {
+    title: 'Ulasan & Rating Produk',
+    subtitle: 'Pantau rating produk toko dan balas komentar dari pembeli',
+  },
   finance: {
     title: 'Keuntungan & Saldo',
     subtitle: 'Rincian omzet kotor, biaya layanan 5%, profit bersih, dan pencairan dana',
@@ -92,6 +106,8 @@ export const SellerLayout: React.FC<SellerLayoutProps> = ({
   onSearchChange,
   pendingOrdersCount,
   lowStockCount,
+  pendingReturnsCount = 0,
+  unrepliedReviewsCount = 0,
   hasPayoutAccount,
   onQuickAddProduct,
   onLogout,
@@ -126,6 +142,18 @@ export const SellerLayout: React.FC<SellerLayoutProps> = ({
           label: 'Stok & Inventori',
           icon: Boxes,
           alertDot: lowStockCount > 0,
+        },
+        {
+          id: 'returns',
+          label: 'Retur & Komplain',
+          icon: RotateCcw,
+          badge: pendingReturnsCount > 0 ? pendingReturnsCount : undefined,
+        },
+        {
+          id: 'reviews',
+          label: 'Ulasan Pembeli',
+          icon: Star,
+          badge: unrepliedReviewsCount > 0 ? unrepliedReviewsCount : undefined,
         },
       ],
     },

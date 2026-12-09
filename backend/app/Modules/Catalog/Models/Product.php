@@ -64,4 +64,9 @@ class Product extends Model
     {
         return $this->hasMany(ProductImage::class)->orderBy('sort_order');
     }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class)->where('status', 'published')->latest();
+    }
 }
