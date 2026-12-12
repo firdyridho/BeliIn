@@ -7,11 +7,13 @@ import {
   TrendingUp,
   Wallet,
   Percent,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { SellerFinanceResponse } from '../../types';
 import { sellerApi } from '../../api/seller';
 import { formatRupiah, formatDate } from '../../utils/formatters';
-import { Button, Modal, useToast, cn } from '../ui';
+import { Button, useToast, cn } from '../ui';
 
 interface SellerFinanceSectionProps {
   finance: SellerFinanceResponse;
@@ -27,6 +29,14 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
   const toast = useToast();
   const { summary, monthly_series, payout_accounts, recent_transactions } = finance;
 
+  const policy = summary.policy ?? {
+    commission_mode: 'global' as const,
+    min_payout_amount: 10000,
+    seller_payout_fee_type: 'flat' as const,
+    seller_payout_fee_value: 0,
+    payout_auto_approve: true,
+  };
+
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState<number>(
     payout_accounts.find((a) => a.is_default)?.id || payout_accounts[0]?.id || 0
@@ -40,22 +50,36 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
     if (def) setSelectedAccountId(def.id);
   }, [payout_accounts]);
 
+  const computePayoutFee = (grossAmount: number) => {
+    if (grossAmount <= 0 || policy.seller_payout_fee_value <= 0) return 0;
+    const raw =
+      policy.seller_payout_fee_type === 'percent'
+        ? Math.round((grossAmount * policy.seller_payout_fee_value) / 10000)
+        : policy.seller_payout_fee_value;
+    return Math.min(grossAmount, Math.max(0, raw));
+  };
+
+  const numericAmount = Number(amount) || 0;
+  const estimatedFee = computePayoutFee(numericAmount);
+  const estimatedNet = Math.max(0, numericAmount - estimatedFee);
+
   const handleOpenWithdraw = () => {
     if (!summary.has_payout_account || payout_accounts.length === 0) {
       toast.info('Tambahkan kartu atau rekening bank Anda terlebih dahulu.');
       onGoToCards();
       return;
     }
-    setAmount(summary.available_balance >= 10000 ? String(summary.available_balance) : '');
+    setAmount(
+      summary.available_balance >= policy.min_payout_amount ? String(summary.available_balance) : ''
+    );
     setNotes('');
-    setWithdrawOpen(true);
+    setWithdrawOpen((prev) => !prev);
   };
 
   const handleSubmitWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numericAmount = Number(amount) || 0;
-    if (numericAmount < 10000) {
-      toast.error('Minimal penarikan adalah Rp 10.000.');
+    if (numericAmount < policy.min_payout_amount) {
+      toast.error(`Minimal penarikan adalah ${formatRupiah(policy.min_payout_amount)}.`);
       return;
     }
     if (numericAmount > summary.available_balance) {
@@ -70,7 +94,11 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
         amount: numericAmount,
         notes: notes.trim() || undefined,
       });
-      toast.success('Penarikan keuntungan berhasil diproses ke rekening Anda!');
+      toast.success(
+        policy.payout_auto_approve
+          ? 'Penarikan keuntungan berhasil diproses ke rekening Anda!'
+          : 'Pengajuan penarikan dikirim dan menunggu persetujuan tim Finance.'
+      );
       setWithdrawOpen(false);
       await onRefresh();
     } catch (err: any) {
@@ -85,16 +113,18 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
     ...monthly_series.map((m) => Math.max(m.gross_revenue, m.net_profit))
   );
 
+  const effectivePercent = Number((summary.commission_rate * 100).toFixed(2));
+
   return (
     <div className="space-y-6">
       {/* Top 4 Financial KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#2563EB] text-white p-5 shadow-soft space-y-2">
+        <div className="rounded-2xl bg-[#1D4ED8] text-white p-5 space-y-2 border border-blue-800">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-blue-100">Saldo Siap Tarik</span>
             <Wallet className="w-4 h-4 text-blue-100" />
           </div>
-          <p className="text-2xl font-black tracking-tight">
+          <p className="text-2xl font-black tracking-tight tabular-nums">
             {formatRupiah(summary.available_balance)}
           </p>
           <div className="pt-1">
@@ -103,53 +133,194 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
               onClick={handleOpenWithdraw}
               className="w-full py-2 px-3 rounded-xl bg-white text-[#1D4ED8] hover:bg-blue-50 text-xs font-bold transition-colors"
             >
-              {summary.has_payout_account ? 'Tarik Keuntungan' : 'Tambah Kartu Dulu'}
+              {!summary.has_payout_account
+                ? 'Tambah Kartu Dulu'
+                : withdrawOpen
+                ? 'Tutup Form Penarikan'
+                : 'Tarik Keuntungan'}
             </button>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-2">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-secondary">Total Keuntungan Bersih</span>
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-xl sm:text-2xl font-black text-emerald-700">
+          <p className="text-xl sm:text-2xl font-black text-emerald-700 tabular-nums">
             {formatRupiah(summary.net_profit)}
           </p>
           <p className="text-[11px] text-ink-secondary">
-            Sudah dipotong komisi {Math.round(summary.commission_rate * 100)}%
+            Rata-rata potongan komisi {effectivePercent}%
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-2">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-secondary">Omzet Kotor &amp; Komisi</span>
             <Percent className="w-4 h-4 text-brand-600" />
           </div>
-          <p className="text-xl sm:text-2xl font-black text-ink-primary">
+          <p className="text-xl sm:text-2xl font-black text-ink-primary tabular-nums">
             {formatRupiah(summary.gross_revenue)}
           </p>
-          <p className="text-[11px] text-ink-secondary">
+          <p className="text-[11px] text-ink-secondary tabular-nums">
             Biaya platform: {formatRupiah(summary.platform_commission)}
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-card space-y-2">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-secondary">Menunggu Selesai</span>
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
-          <p className="text-xl sm:text-2xl font-black text-amber-600">
+          <p className="text-xl sm:text-2xl font-black text-amber-600 tabular-nums">
             {formatRupiah(summary.pending_balance)}
           </p>
-          <p className="text-[11px] text-ink-secondary">
+          <p className="text-[11px] text-ink-secondary tabular-nums">
             Total ditarik: {formatRupiah(summary.total_withdrawn)}
           </p>
         </div>
       </div>
 
+      {/* Inline Withdraw Panel (No Popup Modal) */}
+      {withdrawOpen && (
+        <div className="bg-white rounded-2xl border border-brand-200 p-5 sm:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-sm font-extrabold text-ink-primary">Tarik Keuntungan Toko</h3>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                Minimal penarikan {formatRupiah(policy.min_payout_amount)} •{' '}
+                {policy.payout_auto_approve
+                  ? 'Pencairan otomatis langsung diproses.'
+                  : 'Pengajuan membutuhkan persetujuan tim Finance.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWithdrawOpen(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              aria-label="Tutup form penarikan"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmitWithdraw} className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="space-y-3">
+              <label className="text-xs font-semibold text-ink-primary block">
+                Kartu / Rekening Tujuan
+              </label>
+              <div className="space-y-2">
+                {payout_accounts.map((acc) => (
+                  <label
+                    key={acc.id}
+                    className={cn(
+                      'flex items-center justify-between p-3 rounded-xl border cursor-pointer text-xs transition-all',
+                      selectedAccountId === acc.id
+                        ? 'border-brand-600 bg-brand-50/50'
+                        : 'border-slate-200 bg-white'
+                    )}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="payout_account"
+                        checked={selectedAccountId === acc.id}
+                        onChange={() => setSelectedAccountId(acc.id)}
+                        className="text-brand-600"
+                      />
+                      <CreditCard className="w-4 h-4 text-brand-600" />
+                      <span>
+                        <strong className="block">{acc.provider_name}</strong>
+                        <span className="text-[11px] font-mono text-ink-secondary">
+                          {acc.account_number_masked} • {acc.holder_name}
+                        </span>
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-ink-primary block mb-1.5">
+                  Nominal Penarikan (Rp) <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-1.5 mb-2">
+                  {[0.25, 0.5, 1].map((pct) => {
+                    const val = Math.floor(summary.available_balance * pct);
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        disabled={val < policy.min_payout_amount}
+                        onClick={() => setAmount(String(val))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-brand-50 text-[11px] font-bold text-ink-primary disabled:opacity-40"
+                      >
+                        {pct === 1 ? 'Semua' : `${pct * 100}%`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="number"
+                  required
+                  min={policy.min_payout_amount}
+                  max={summary.available_balance}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder={`Minimal ${policy.min_payout_amount}`}
+                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600 tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-ink-primary block mb-1">
+                  Catatan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Contoh: Penarikan keuntungan mingguan"
+                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                <div className="flex justify-between text-ink-secondary">
+                  <span>Biaya Admin Penarikan</span>
+                  <span className="font-semibold text-ink-primary tabular-nums">
+                    {formatRupiah(estimatedFee)}
+                  </span>
+                </div>
+                <div className="flex justify-between font-bold text-emerald-700 pt-1 border-t border-slate-200">
+                  <span>Dana Diterima Bersih</span>
+                  <span className="tabular-nums">{formatRupiah(estimatedNet)}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setWithdrawOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={submitting}>
+                  Konfirmasi Penarikan
+                </Button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Revenue vs Net Profit Bar Chart */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-extrabold text-ink-primary">
@@ -197,7 +368,7 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
       </div>
 
       {/* Financial Transactions / Ledger Activity */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-ink-primary">
             Riwayat Keuntungan &amp; Pencairan Dana
@@ -220,8 +391,8 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                   <th className="px-4 py-3">Referensi</th>
                   <th className="px-4 py-3">Aktivitas</th>
                   <th className="px-4 py-3 text-right">Omzet / Nominal</th>
-                  <th className="px-4 py-3 text-right">Komisi 5%</th>
-                  <th className="px-4 py-3 text-right">Keuntungan Bersih</th>
+                  <th className="px-4 py-3 text-right">Komisi / Admin</th>
+                  <th className="px-4 py-3 text-right">Bersih</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Tanggal</th>
                 </tr>
@@ -229,6 +400,9 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {recent_transactions.map((tx) => {
                   const isPayout = tx.type === 'payout';
+                  const isAdjustment = tx.type === 'adjustment';
+                  const isNegative = tx.net_amount < 0;
+
                   return (
                     <tr key={tx.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="px-4 py-3 font-mono text-[11px] font-bold text-ink-primary">
@@ -236,7 +410,9 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-ink-primary">
-                          {isPayout ? (
+                          {isAdjustment ? (
+                            <SlidersHorizontal className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                          ) : isPayout ? (
                             <ArrowUpRight className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                           ) : (
                             <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -244,19 +420,23 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                           {tx.title}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold text-ink-primary">
+                      <td className="px-4 py-3 text-right font-semibold text-ink-primary tabular-nums">
                         {formatRupiah(tx.gross_amount)}
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-500">
-                        {isPayout ? '-' : formatRupiah(tx.commission_amount)}
+                      <td className="px-4 py-3 text-right text-slate-500 tabular-nums">
+                        {isAdjustment
+                          ? '-'
+                          : tx.commission_amount > 0
+                          ? formatRupiah(tx.commission_amount)
+                          : '-'}
                       </td>
                       <td
                         className={cn(
-                          'px-4 py-3 text-right font-extrabold',
-                          isPayout ? 'text-rose-600' : 'text-emerald-700'
+                          'px-4 py-3 text-right font-extrabold tabular-nums',
+                          isNegative ? 'text-rose-600' : 'text-emerald-700'
                         )}
                       >
-                        {isPayout
+                        {isNegative
                           ? `-${formatRupiah(Math.abs(tx.net_amount))}`
                           : `+${formatRupiah(tx.net_amount)}`}
                       </td>
@@ -266,6 +446,8 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                             'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase',
                             tx.status === 'settled' || tx.status === 'completed'
                               ? 'bg-emerald-50 text-emerald-700'
+                              : tx.status === 'rejected'
+                              ? 'bg-rose-50 text-rose-700'
                               : 'bg-amber-50 text-amber-700'
                           )}
                         >
@@ -273,6 +455,10 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                             ? 'Siap Tarik'
                             : tx.status === 'completed'
                             ? 'Berhasil'
+                            : tx.status === 'pending'
+                            ? 'Menunggu Finance'
+                            : tx.status === 'rejected'
+                            ? 'Ditolak'
                             : 'Tertahan'}
                         </span>
                       </td>
@@ -287,114 +473,6 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
           </div>
         )}
       </div>
-
-      {/* Withdraw Modal */}
-      <Modal
-        isOpen={withdrawOpen}
-        onClose={() => setWithdrawOpen(false)}
-        size="sm"
-        title="Tarik Keuntungan Toko"
-        description="Dana akan dikirim ke kartu atau rekening utama yang Anda pilih."
-      >
-        <form onSubmit={handleSubmitWithdraw} className="space-y-4">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex items-center justify-between">
-            <span className="text-ink-secondary">Saldo Siap Tarik</span>
-            <strong className="text-base font-black text-emerald-700">
-              {formatRupiah(summary.available_balance)}
-            </strong>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-ink-primary block mb-1.5">
-              Kartu / Rekening Tujuan
-            </label>
-            <div className="space-y-2">
-              {payout_accounts.map((acc) => (
-                <label
-                  key={acc.id}
-                  className={cn(
-                    'flex items-center justify-between p-3 rounded-xl border cursor-pointer text-xs transition-all',
-                    selectedAccountId === acc.id
-                      ? 'border-brand-600 bg-brand-50/50'
-                      : 'border-slate-200 bg-white'
-                  )}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <input
-                      type="radio"
-                      name="payout_account"
-                      checked={selectedAccountId === acc.id}
-                      onChange={() => setSelectedAccountId(acc.id)}
-                      className="text-brand-600"
-                    />
-                    <CreditCard className="w-4 h-4 text-brand-600" />
-                    <span>
-                      <strong className="block">{acc.provider_name}</strong>
-                      <span className="text-[11px] font-mono text-ink-secondary">
-                        {acc.account_number_masked} • {acc.holder_name}
-                      </span>
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-ink-primary block mb-1.5">
-              Nominal Penarikan (Rp) <span className="text-rose-500">*</span>
-            </label>
-            <div className="flex items-center gap-1.5 mb-2">
-              {[0.25, 0.5, 1].map((pct) => {
-                const val = Math.floor(summary.available_balance * pct);
-                return (
-                  <button
-                    key={pct}
-                    type="button"
-                    disabled={val < 10000}
-                    onClick={() => setAmount(String(val))}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-brand-50 text-[11px] font-bold text-ink-primary disabled:opacity-40"
-                  >
-                    {pct === 1 ? 'Semua' : `${pct * 100}%`}
-                  </button>
-                );
-              })}
-            </div>
-            <input
-              type="number"
-              required
-              min={10000}
-              max={summary.available_balance}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Minimal 10000"
-              className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-ink-primary block mb-1">
-              Catatan (Opsional)
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Contoh: Penarikan keuntungan mingguan"
-              className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
-            />
-          </div>
-
-          <div className="pt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setWithdrawOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" size="sm" isLoading={submitting}>
-              Konfirmasi Penarikan
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 };

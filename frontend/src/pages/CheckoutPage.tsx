@@ -17,7 +17,7 @@ import { checkoutApi } from '../api/checkout';
 import { vouchersApi, VoucherItem, ValidatedVoucherResult } from '../api/vouchers';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
-import { UserAddress, ShippingServiceOption, CartItem } from '../types';
+import { UserAddress, ShippingServiceOption, CartItem, CheckoutFeePolicy } from '../types';
 import { formatRupiah } from '../utils/formatters';
 import { AddressFormModal } from '../components/common/AddressFormModal';
 import { Button, Skeleton, useToast, cn } from '../components/ui';
@@ -45,6 +45,13 @@ export const CheckoutPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [feePolicy, setFeePolicy] = useState<CheckoutFeePolicy>({
+    commission_mode: 'global',
+    buyer_service_fee_type: 'flat',
+    buyer_service_fee_value: 1000,
+    buyer_service_fee_max: null,
+    reservation_ttl_minutes: 15,
+  });
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -56,13 +63,17 @@ export const CheckoutPage: React.FC = () => {
       setLoading(true);
       try {
         await fetchCart();
-        const [addrRes, vouchRes] = await Promise.all([
+        const [addrRes, vouchRes, feeRes] = await Promise.all([
           authApi.getAddresses(),
           vouchersApi.getPublicVouchers().catch(() => ({ data: [] as VoucherItem[] })),
+          checkoutApi.getFeePolicy().catch(() => null),
         ]);
         const userAddrs = addrRes.data || [];
         setAddresses(userAddrs);
         setAvailableVouchers(vouchRes.data || []);
+        if (feeRes?.data) {
+          setFeePolicy(feeRes.data);
+        }
 
         const defaultAddr = userAddrs.find((a) => a.is_default) || userAddrs[0];
         if (defaultAddr) {
@@ -157,11 +168,26 @@ export const CheckoutPage: React.FC = () => {
     return total;
   };
 
-  const serviceFee = 1000;
   const subtotal = calculateSubtotal();
   const totalShipping = calculateTotalShipping();
   const discountAmount = appliedVoucher?.discount_amount || 0;
-  const grandTotal = Math.max(0, subtotal - discountAmount) + totalShipping + serviceFee;
+  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const serviceFee = (() => {
+    if (feePolicy.buyer_service_fee_value <= 0) return 0;
+    let computed =
+      feePolicy.buyer_service_fee_type === 'percent'
+        ? Math.round((discountedSubtotal * feePolicy.buyer_service_fee_value) / 10000)
+        : feePolicy.buyer_service_fee_value;
+    if (
+      feePolicy.buyer_service_fee_type === 'percent' &&
+      feePolicy.buyer_service_fee_max &&
+      feePolicy.buyer_service_fee_max > 0
+    ) {
+      computed = Math.min(computed, feePolicy.buyer_service_fee_max);
+    }
+    return Math.max(0, computed);
+  })();
+  const grandTotal = discountedSubtotal + totalShipping + serviceFee;
 
   const handleApplyVoucher = async (codeOverride?: string) => {
     const code = (codeOverride ?? voucherCodeInput).trim().toUpperCase();
@@ -610,7 +636,9 @@ export const CheckoutPage: React.FC = () => {
             <div className="pt-2 space-y-2 text-[11px] text-ink-secondary">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>Stok otomatis dicadangkan 15 menit secara atomik.</span>
+                <span>
+                  Stok otomatis dicadangkan {feePolicy.reservation_ttl_minutes} menit secara atomik.
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Truck className="w-3.5 h-3.5 text-anterin-500 shrink-0" />

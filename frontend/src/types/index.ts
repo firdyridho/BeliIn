@@ -118,16 +118,34 @@ export interface SellerPayout {
   payout_account?: SellerPayoutAccount;
 }
 
+export interface SellerFinancePolicy {
+  commission_mode: 'global' | 'custom';
+  min_payout_amount: number;
+  seller_payout_fee_type: 'flat' | 'percent';
+  seller_payout_fee_value: number;
+  payout_auto_approve: boolean;
+}
+
+export interface CheckoutFeePolicy {
+  commission_mode: 'global' | 'custom';
+  buyer_service_fee_type: 'flat' | 'percent';
+  buyer_service_fee_value: number;
+  buyer_service_fee_max: number | null;
+  reservation_ttl_minutes: number;
+}
+
 export interface SellerFinanceSummary {
   gross_revenue: number;
   platform_commission: number;
   commission_rate: number;
   net_profit: number;
   settled_net_profit: number;
+  adjustments_net?: number;
   pending_balance: number;
   total_withdrawn: number;
   available_balance: number;
   has_payout_account: boolean;
+  policy?: SellerFinancePolicy;
 }
 
 export interface SellerMonthlySeriesPoint {
@@ -139,7 +157,7 @@ export interface SellerMonthlySeriesPoint {
 
 export interface SellerTransactionItem {
   id: string;
-  type: 'sale' | 'payout';
+  type: 'sale' | 'payout' | 'adjustment';
   reference: string;
   title: string;
   gross_amount: number;
