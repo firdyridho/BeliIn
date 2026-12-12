@@ -73,6 +73,7 @@ Route::get('/vouchers', [VoucherController::class, 'publicIndex']);
 Route::get('/media/{path}', [MediaController::class, 'show'])->where('path', '.*');
 
 // Public Shipping & Tracking Routes
+Route::get('/checkout/fee-policy', [CheckoutController::class, 'feePolicy']);
 Route::get('/shipping/rates', [ShippingRateController::class, 'calculate']);
 Route::get('/shipments/track/{trackingNumber}', [ShipmentController::class, 'track']);
 Route::post('/shipments/{trackingNumber}/events', [ShipmentController::class, 'addEvent']);

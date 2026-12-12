@@ -8,6 +8,8 @@ use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\ReturnRequest;
 use App\Modules\Order\Models\SellerOrder;
 use App\Modules\Payment\Models\FinancialLedgerEntry;
+use App\Modules\Payment\Services\CommissionService;
+use App\Modules\Payment\Services\FinancialPolicyService;
 use App\Modules\Seller\Models\SellerPayout;
 use App\Traits\ApiResponse;
 use Carbon\Carbon;
@@ -19,8 +21,6 @@ class FinanceDashboardController extends Controller
 {
     use ApiResponse;
 
-    private const COMMISSION_RATE = 0.05;
-
     private const PAID_SELLER_STATUSES = [
         'accepted',
         'processing',
@@ -30,20 +30,32 @@ class FinanceDashboardController extends Controller
         'completed',
     ];
 
+    public function __construct(
+        protected ?FinancialPolicyService $policyService = null,
+        protected ?CommissionService $commissionService = null
+    ) {
+        $this->policyService ??= app(FinancialPolicyService::class);
+        $this->commissionService ??= app(CommissionService::class);
+    }
+
     public function overview(): JsonResponse
     {
+        $policy = $this->policyService->getActivePolicy();
         $paidOrdersQuery = Order::whereIn('order_status', ['processing', 'completed']);
         $totalPaymentReceived = (int) (clone $paidOrdersQuery)->sum('total_amount');
         $serviceFeesCollected = (int) (clone $paidOrdersQuery)->sum('service_fee_amount');
 
-        $grossMerchantSales = (int) SellerOrder::whereIn('seller_status', self::PAID_SELLER_STATUSES)
-            ->get()
+        $paidSellerOrders = SellerOrder::whereIn('seller_status', self::PAID_SELLER_STATUSES)->get();
+        $grossMerchantSales = (int) $paidSellerOrders
             ->sum(fn (SellerOrder $so) => max(0, $so->subtotal_amount - $so->discount_amount));
 
-        $commissionFromSales = (int) round($grossMerchantSales * self::COMMISSION_RATE);
-        $totalPlatformRevenue = $commissionFromSales + $serviceFeesCollected;
+        $commissionFromSales = (int) $paidSellerOrders
+            ->sum(fn (SellerOrder $so) => $this->commissionService->computeSellerOrderCommission($so));
+        $payoutFeesCollected = (int) SellerPayout::where('status', 'completed')->sum('fee_amount');
+        $totalPlatformRevenue = $commissionFromSales + $serviceFeesCollected + $payoutFeesCollected;
 
-        $totalSellerPayouts = (int) SellerPayout::where('status', 'completed')->sum('amount');
+        $totalSellerPayouts = (int) SellerPayout::where('status', 'completed')->sum('net_amount');
+        $pendingPayoutsCount = SellerPayout::where('status', 'pending')->count();
         $totalRefunded = (int) ReturnRequest::where('status', 'refunded')->sum('refund_amount');
         $pendingRefundAmount = (int) ReturnRequest::whereIn('status', ['requested', 'seller_approved'])->sum('refund_amount');
         $pendingReturnsCount = ReturnRequest::whereIn('status', ['requested', 'seller_approved'])->count();
@@ -62,7 +74,7 @@ class FinanceDashboardController extends Controller
                 ->sum('total_amount');
             $monthPayouts = (int) SellerPayout::where('status', 'completed')
                 ->whereBetween('created_at', [$start, $end])
-                ->sum('amount');
+                ->sum('net_amount');
             $monthRefunds = (int) ReturnRequest::where('status', 'refunded')
                 ->whereBetween('resolved_at', [$start, $end])
                 ->sum('refund_amount');
@@ -81,13 +93,17 @@ class FinanceDashboardController extends Controller
                 'gross_merchant_sales' => $grossMerchantSales,
                 'commission_from_sales' => $commissionFromSales,
                 'service_fees_collected' => $serviceFeesCollected,
+                'payout_fees_collected' => $payoutFeesCollected,
                 'total_platform_revenue' => $totalPlatformRevenue,
                 'total_seller_payouts' => $totalSellerPayouts,
+                'pending_payouts_count' => $pendingPayoutsCount,
                 'total_refunded' => $totalRefunded,
                 'pending_refund_amount' => $pendingRefundAmount,
                 'pending_returns_count' => $pendingReturnsCount,
                 'net_platform_cash' => $netPlatformCash,
                 'ledger_entries_count' => $ledgerCount,
+                'commission_mode' => $policy->commission_mode,
+                'global_commission_rate' => $this->commissionService->getActiveGlobalRateDecimal(),
             ],
             'monthly_series' => $monthlySeries,
         ], 'Platform finance overview retrieved');

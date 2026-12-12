@@ -4,7 +4,10 @@ namespace App\Modules\Seller\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Order\Models\SellerOrder;
+use App\Modules\Payment\Models\FinancialAdjustment;
 use App\Modules\Payment\Models\FinancialLedgerEntry;
+use App\Modules\Payment\Services\CommissionService;
+use App\Modules\Payment\Services\FinancialPolicyService;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\SellerPayout;
 use App\Modules\Seller\Models\SellerPayoutAccount;
@@ -19,7 +22,13 @@ class SellerFinanceController extends Controller
 {
     use ApiResponse;
 
-    private const COMMISSION_RATE = 0.05;
+    public function __construct(
+        protected ?FinancialPolicyService $policyService = null,
+        protected ?CommissionService $commissionService = null
+    ) {
+        $this->policyService ??= app(FinancialPolicyService::class);
+        $this->commissionService ??= app(CommissionService::class);
+    }
 
     private const PAID_STATUSES = [
         'accepted',
@@ -43,6 +52,10 @@ class SellerFinanceController extends Controller
         }
 
         $metrics = $this->computeSellerFinancials($seller);
+        $policy = $this->policyService->getActivePolicy();
+        $effectiveRate = $metrics['gross_revenue'] > 0
+            ? round($metrics['platform_commission'] / $metrics['gross_revenue'], 4)
+            : $this->commissionService->getActiveGlobalRateDecimal();
 
         $payoutAccounts = $seller->payoutAccounts()
             ->where('status', 'active')
@@ -70,7 +83,9 @@ class SellerFinanceController extends Controller
             $monthGross = $monthOrders->sum(
                 fn (SellerOrder $o) => max(0, $o->subtotal_amount - $o->discount_amount)
             );
-            $monthCommission = (int) round($monthGross * self::COMMISSION_RATE);
+            $monthCommission = $monthOrders->sum(
+                fn (SellerOrder $o) => $this->commissionService->computeSellerOrderCommission($o)
+            );
             $monthNet = max(0, $monthGross - $monthCommission);
 
             $monthlySeries[] = [
@@ -81,10 +96,10 @@ class SellerFinanceController extends Controller
             ];
         }
 
-        // Combined recent financial activities (order profits + payouts)
+        // Combined recent financial activities (order profits + payouts + adjustments)
         $orderActivities = $orders->take(10)->map(function (SellerOrder $o) {
             $gross = max(0, $o->subtotal_amount - $o->discount_amount);
-            $commission = (int) round($gross * self::COMMISSION_RATE);
+            $commission = $this->commissionService->computeSellerOrderCommission($o);
             $net = max(0, $gross - $commission);
             $isSettled = in_array($o->seller_status, self::SETTLED_STATUSES, true);
 
@@ -117,8 +132,26 @@ class SellerFinanceController extends Controller
             ];
         });
 
+        $adjustmentActivities = $metrics['adjustments']->take(10)->map(function (FinancialAdjustment $adj) {
+            $signed = $adj->direction === 'credit' ? (int) $adj->amount : -(int) $adj->amount;
+
+            return [
+                'id' => "adj-{$adj->id}",
+                'type' => 'adjustment',
+                'reference' => "ADJ-{$adj->id}",
+                'title' => 'Penyesuaian Finance: '.$adj->reason,
+                'gross_amount' => (int) $adj->amount,
+                'commission_amount' => 0,
+                'net_amount' => $signed,
+                'status' => 'completed',
+                'order_status' => $adj->adjustment_type,
+                'created_at' => $adj->created_at?->toISOString(),
+            ];
+        });
+
         $recentTransactions = $orderActivities
             ->concat($payoutActivities)
+            ->concat($adjustmentActivities)
             ->sortByDesc('created_at')
             ->values()
             ->take(15);
@@ -127,13 +160,21 @@ class SellerFinanceController extends Controller
             'summary' => [
                 'gross_revenue' => $metrics['gross_revenue'],
                 'platform_commission' => $metrics['platform_commission'],
-                'commission_rate' => self::COMMISSION_RATE,
+                'commission_rate' => $effectiveRate,
                 'net_profit' => $metrics['net_profit'],
                 'settled_net_profit' => $metrics['settled_net'],
+                'adjustments_net' => $metrics['adjustments_net'],
                 'pending_balance' => $metrics['pending_balance'],
                 'total_withdrawn' => $metrics['total_withdrawn'],
                 'available_balance' => $metrics['available_balance'],
                 'has_payout_account' => $payoutAccounts->isNotEmpty(),
+                'policy' => [
+                    'commission_mode' => $policy->commission_mode,
+                    'min_payout_amount' => (int) $policy->min_payout_amount,
+                    'seller_payout_fee_type' => $policy->seller_payout_fee_type,
+                    'seller_payout_fee_value' => (int) $policy->seller_payout_fee_value,
+                    'payout_auto_approve' => (bool) $policy->payout_auto_approve,
+                ],
             ],
             'monthly_series' => $monthlySeries,
             'payout_accounts' => $payoutAccounts,
@@ -276,9 +317,12 @@ class SellerFinanceController extends Controller
             );
         }
 
+        $policy = $this->policyService->getActivePolicy();
+        $minPayout = max(1000, (int) $policy->min_payout_amount);
+
         $validated = $request->validate([
             'payout_account_id' => ['required', 'integer'],
-            'amount' => ['required', 'integer', 'min:10000'],
+            'amount' => ['required', 'integer', "min:{$minPayout}"],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -290,7 +334,7 @@ class SellerFinanceController extends Controller
             return $this->errorResponse('Kartu atau rekening tujuan tidak valid', 422);
         }
 
-        return DB::transaction(function () use ($seller, $account, $validated) {
+        return DB::transaction(function () use ($seller, $account, $validated, $policy) {
             Seller::where('id', $seller->id)->lockForUpdate()->first();
 
             $metrics = $this->computeSellerFinancials($seller);
@@ -305,6 +349,9 @@ class SellerFinanceController extends Controller
                 );
             }
 
+            $feeAmount = $this->policyService->calculateSellerPayoutFee($amount, $policy);
+            $netAmount = max(0, $amount - $feeAmount);
+            $autoApprove = (bool) $policy->payout_auto_approve;
             $reference = 'WD-'.date('Ymd').'-'.strtoupper(Str::random(6));
 
             $payout = SellerPayout::create([
@@ -312,26 +359,32 @@ class SellerFinanceController extends Controller
                 'payout_account_id' => $account->id,
                 'reference_number' => $reference,
                 'amount' => $amount,
-                'fee_amount' => 0,
-                'net_amount' => $amount,
-                'status' => 'completed',
+                'fee_amount' => $feeAmount,
+                'net_amount' => $netAmount,
+                'status' => $autoApprove ? 'completed' : 'pending',
                 'notes' => $validated['notes'] ?? null,
-                'processed_at' => now(),
+                'processed_at' => $autoApprove ? now() : null,
             ]);
 
-            FinancialLedgerEntry::create([
-                'account_owner_type' => 'seller',
-                'account_owner_id' => $seller->id,
-                'entry_type' => 'seller_payout',
-                'direction' => 'debit',
-                'amount' => $amount,
-                'currency' => 'IDR',
-                'idempotency_key' => "LEDGER-{$reference}",
-            ]);
+            if ($autoApprove) {
+                FinancialLedgerEntry::create([
+                    'account_owner_type' => 'seller',
+                    'account_owner_id' => $seller->id,
+                    'entry_type' => 'seller_payout',
+                    'direction' => 'debit',
+                    'amount' => $netAmount,
+                    'currency' => 'IDR',
+                    'idempotency_key' => "LEDGER-{$reference}",
+                ]);
+            }
+
+            $message = $autoApprove
+                ? 'Penarikan keuntungan berhasil diproses'
+                : 'Pengajuan penarikan dana dikirim dan menunggu persetujuan tim Finance';
 
             return $this->successResponse(
                 $payout->load('payoutAccount'),
-                'Penarikan keuntungan berhasil diproses',
+                $message,
                 201
             );
         });
@@ -347,25 +400,43 @@ class SellerFinanceController extends Controller
         $grossRevenue = (int) $orders->sum(
             fn (SellerOrder $o) => max(0, $o->subtotal_amount - $o->discount_amount)
         );
-        $platformCommission = (int) round($grossRevenue * self::COMMISSION_RATE);
+        $platformCommission = (int) $orders->sum(
+            fn (SellerOrder $o) => $this->commissionService->computeSellerOrderCommission($o)
+        );
         $netProfit = max(0, $grossRevenue - $platformCommission);
 
-        $settledGross = (int) $orders
-            ->filter(fn (SellerOrder $o) => in_array($o->seller_status, self::SETTLED_STATUSES, true))
-            ->sum(fn (SellerOrder $o) => max(0, $o->subtotal_amount - $o->discount_amount));
-        $settledCommission = (int) round($settledGross * self::COMMISSION_RATE);
+        $settledOrders = $orders->filter(
+            fn (SellerOrder $o) => in_array($o->seller_status, self::SETTLED_STATUSES, true)
+        );
+        $settledGross = (int) $settledOrders->sum(
+            fn (SellerOrder $o) => max(0, $o->subtotal_amount - $o->discount_amount)
+        );
+        $settledCommission = (int) $settledOrders->sum(
+            fn (SellerOrder $o) => $this->commissionService->computeSellerOrderCommission($o)
+        );
         $settledNet = max(0, $settledGross - $settledCommission);
 
         $pendingBalance = max(0, $netProfit - $settledNet);
+
+        $adjustments = FinancialAdjustment::where('account_owner_type', 'seller')
+            ->where('account_owner_id', $seller->id)
+            ->latest('id')
+            ->get();
+
+        $adjustmentsNet = (int) $adjustments->sum(
+            fn (FinancialAdjustment $adj) => $adj->direction === 'credit' ? (int) $adj->amount : -(int) $adj->amount
+        );
 
         $totalWithdrawn = (int) $seller->payouts()
             ->whereIn('status', ['pending', 'completed'])
             ->sum('amount');
 
-        $availableBalance = max(0, $settledNet - $totalWithdrawn);
+        $availableBalance = max(0, $settledNet + $adjustmentsNet - $totalWithdrawn);
 
         return [
             'orders' => $orders,
+            'adjustments' => $adjustments,
+            'adjustments_net' => $adjustmentsNet,
             'gross_revenue' => $grossRevenue,
             'platform_commission' => $platformCommission,
             'net_profit' => $netProfit,

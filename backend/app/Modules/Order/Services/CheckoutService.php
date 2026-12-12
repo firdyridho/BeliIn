@@ -11,6 +11,9 @@ use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\OrderItem;
 use App\Modules\Order\Models\SellerOrder;
 use App\Modules\Order\Models\Voucher;
+use App\Modules\Payment\Models\CommissionSnapshot;
+use App\Modules\Payment\Services\CommissionService;
+use App\Modules\Payment\Services\FinancialPolicyService;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,8 +21,13 @@ use Illuminate\Support\Str;
 class CheckoutService
 {
     public function __construct(
-        protected InventoryService $inventoryService
-    ) {}
+        protected InventoryService $inventoryService,
+        protected ?FinancialPolicyService $policyService = null,
+        protected ?CommissionService $commissionService = null
+    ) {
+        $this->policyService ??= app(FinancialPolicyService::class);
+        $this->commissionService ??= app(CommissionService::class);
+    }
 
     public function checkout(User $buyer, array $data): Order
     {
@@ -41,6 +49,8 @@ class CheckoutService
 
             // Generate unique order number
             $orderNumber = 'ORD-'.date('Ymd').'-'.strtoupper(Str::random(6));
+            $policy = $this->policyService->getActivePolicy();
+            $reservationMinutes = max(5, (int) $policy->reservation_ttl_minutes);
 
             // Reserve stock for all items
             foreach ($cartItems as $item) {
@@ -48,7 +58,7 @@ class CheckoutService
                     variantId: $item->product_variant_id,
                     quantity: $item->quantity,
                     checkoutRef: $orderNumber,
-                    durationMinutes: 15
+                    durationMinutes: $reservationMinutes
                 );
             }
 
@@ -79,7 +89,10 @@ class CheckoutService
                 $appliedVoucher->increment('used_count');
             }
 
-            $serviceFee = 1000; // Flat platform service fee in IDR
+            $serviceFee = $this->policyService->calculateBuyerServiceFee(
+                max(0, $overallSubtotal - $discountAmount),
+                $policy
+            );
             $totalAmount = max(0, $overallSubtotal - $discountAmount) + $overallShipping + $serviceFee;
 
             // Create Parent Order
@@ -121,15 +134,21 @@ class CheckoutService
                     'subtotal_amount' => $storeSubtotal,
                     'discount_amount' => 0,
                     'shipping_amount' => $storeShipping,
+                    'commission_amount' => 0,
                     'seller_status' => 'pending',
                 ]);
+
+                $storeCommissionTotal = 0;
 
                 foreach ($items as $item) {
                     $variant = $item->variant;
                     $product = $variant->product;
                     $lineTotal = $variant->price_amount * $item->quantity;
+                    $rule = $this->commissionService->resolveRuleForProduct((int) $storeId, $product->category_id ? (int) $product->category_id : null);
+                    $itemCommission = $this->commissionService->computeItemCommission($lineTotal, (int) $item->quantity, $rule);
+                    $storeCommissionTotal += $itemCommission;
 
-                    OrderItem::create([
+                    $orderItem = OrderItem::create([
                         'seller_order_id' => $sellerOrder->id,
                         'product_id' => $product->id,
                         'product_variant_id' => $variant->id,
@@ -140,9 +159,31 @@ class CheckoutService
                         'quantity' => $item->quantity,
                         'discount_amount' => 0,
                         'line_total_amount' => $lineTotal,
+                        'commission_rate_snapshot' => $rule['rate_basis_points'],
+                        'commission_amount_snapshot' => $itemCommission,
                         'weight_snapshot_gram' => $product->weight_gram,
                     ]);
+
+                    CommissionSnapshot::create([
+                        'order_item_id' => $orderItem->id,
+                        'seller_order_id' => $sellerOrder->id,
+                        'store_id' => $storeId,
+                        'commission_rule_id' => $rule['rule_id'],
+                        'scope_type' => $rule['scope_type'],
+                        'rate_basis_points' => $rule['rate_basis_points'],
+                        'fixed_amount' => $rule['fixed_amount'],
+                        'commission_amount' => $itemCommission,
+                        'snapshot_json' => [
+                            'rule_name' => $rule['name'],
+                            'commission_mode' => $policy->commission_mode,
+                            'line_total_amount' => $lineTotal,
+                            'quantity' => (int) $item->quantity,
+                        ],
+                        'created_at' => now(),
+                    ]);
                 }
+
+                $sellerOrder->update(['commission_amount' => $storeCommissionTotal]);
             }
 
             // Remove purchased items from cart

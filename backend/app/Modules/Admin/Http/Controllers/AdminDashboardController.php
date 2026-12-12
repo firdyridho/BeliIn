@@ -8,6 +8,8 @@ use App\Modules\Auth\Models\Role;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Order\Models\Order;
+use App\Modules\Order\Models\SellerOrder;
+use App\Modules\Payment\Services\CommissionService;
 use App\Modules\Seller\Http\Resources\SellerResource;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\Store;
@@ -29,9 +31,10 @@ class AdminDashboardController extends Controller
         $totalOrders = Order::count();
 
         $totalGmv = (int) Order::whereIn('order_status', ['processing', 'completed'])->sum('total_amount');
-        $estimatedCommission = (int) round(
-            Order::whereIn('order_status', ['processing', 'completed'])->sum('subtotal_amount') * 0.05
-        );
+        $commissionService = app(CommissionService::class);
+        $estimatedCommission = (int) SellerOrder::whereHas('order', fn ($q) => $q->whereIn('order_status', ['processing', 'completed']))
+            ->get()
+            ->sum(fn (SellerOrder $so) => $commissionService->computeSellerOrderCommission($so));
 
         $pendingApplications = Seller::with(['user', 'store', 'verifications'])
             ->where('status', 'pending')

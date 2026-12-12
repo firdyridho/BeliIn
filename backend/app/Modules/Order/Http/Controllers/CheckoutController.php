@@ -7,6 +7,7 @@ use App\Modules\Order\Http\Requests\CheckoutRequest;
 use App\Modules\Order\Http\Resources\OrderResource;
 use App\Modules\Order\Http\Resources\SellerOrderResource;
 use App\Modules\Order\Services\CheckoutService;
+use App\Modules\Payment\Services\FinancialPolicyService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 
@@ -15,8 +16,24 @@ class CheckoutController extends Controller
     use ApiResponse;
 
     public function __construct(
-        protected CheckoutService $checkoutService
-    ) {}
+        protected CheckoutService $checkoutService,
+        protected ?FinancialPolicyService $policyService = null
+    ) {
+        $this->policyService ??= app(FinancialPolicyService::class);
+    }
+
+    public function feePolicy(): JsonResponse
+    {
+        $policy = $this->policyService->getActivePolicy();
+
+        return $this->successResponse([
+            'commission_mode' => $policy->commission_mode,
+            'buyer_service_fee_type' => $policy->buyer_service_fee_type,
+            'buyer_service_fee_value' => (int) $policy->buyer_service_fee_value,
+            'buyer_service_fee_max' => $policy->buyer_service_fee_max !== null ? (int) $policy->buyer_service_fee_max : null,
+            'reservation_ttl_minutes' => (int) $policy->reservation_ttl_minutes,
+        ], 'Checkout fee policy retrieved');
+    }
 
     public function checkout(CheckoutRequest $request): JsonResponse
     {
