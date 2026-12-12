@@ -196,6 +196,156 @@ class FinanceDashboardController extends Controller
         );
     }
 
+    public function showPayout(int $id): JsonResponse
+    {
+        $p = SellerPayout::with(['seller.user:id,name,email', 'seller.store:id,seller_id,name', 'payoutAccount'])
+            ->findOrFail($id);
+
+        return $this->successResponse([
+            'id' => $p->id,
+            'reference_number' => $p->reference_number,
+            'store_name' => $p->seller?->store?->name ?? 'Toko Seller',
+            'seller_name' => $p->seller?->user?->name ?? '-',
+            'seller_email' => $p->seller?->user?->email ?? '-',
+            'amount' => (int) $p->amount,
+            'fee_amount' => (int) $p->fee_amount,
+            'net_amount' => (int) $p->net_amount,
+            'status' => $p->status,
+            'notes' => $p->notes,
+            'account_type' => $p->payoutAccount?->account_type,
+            'provider_name' => $p->payoutAccount?->provider_name,
+            'holder_name' => $p->payoutAccount?->holder_name,
+            'account_summary' => $p->payoutAccount
+                ? "{$p->payoutAccount->provider_name} ({$p->payoutAccount->account_number_masked})"
+                : '-',
+            'processed_at' => $p->processed_at?->toISOString(),
+            'created_at' => $p->created_at?->toISOString(),
+        ], 'Payout detail retrieved');
+    }
+
+    public function approvePayout(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        return DB::transaction(function () use ($id, $validated) {
+            $payout = SellerPayout::with('seller')->lockForUpdate()->findOrFail($id);
+
+            if ($payout->status !== 'pending') {
+                return $this->errorResponse('Hanya pengajuan payout berstatus pending yang dapat disetujui.', 422);
+            }
+
+            $payout->update([
+                'status' => 'completed',
+                'notes' => isset($validated['notes']) && trim($validated['notes']) !== ''
+                    ? trim($validated['notes'])
+                    : ($payout->notes ?: 'Disetujui dan dicairkan oleh tim Finance.'),
+                'processed_at' => now(),
+            ]);
+
+            FinancialLedgerEntry::firstOrCreate(
+                ['idempotency_key' => "LEDGER-{$payout->reference_number}"],
+                [
+                    'account_owner_type' => 'seller',
+                    'account_owner_id' => $payout->seller_id,
+                    'entry_type' => 'seller_payout',
+                    'direction' => 'debit',
+                    'amount' => (int) $payout->net_amount,
+                    'currency' => 'IDR',
+                    'created_at' => now(),
+                ]
+            );
+
+            if ($payout->seller?->user_id) {
+                UserNotification::notify(
+                    $payout->seller->user_id,
+                    'Penarikan Dana Disetujui',
+                    "Pengajuan penarikan {$payout->reference_number} sebesar Rp ".number_format($payout->net_amount, 0, ',', '.').' telah dicairkan oleh tim Finance.',
+                    '/seller/dashboard?tab=finance',
+                    'success'
+                );
+            }
+
+            return $this->successResponse([
+                'id' => $payout->id,
+                'status' => $payout->status,
+                'processed_at' => $payout->processed_at?->toISOString(),
+            ], 'Pencairan dana seller disetujui dan dicatat ke buku besar');
+        });
+    }
+
+    public function rejectPayout(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'notes' => ['required', 'string', 'min:5', 'max:255'],
+        ]);
+
+        return DB::transaction(function () use ($id, $validated) {
+            $payout = SellerPayout::with('seller')->lockForUpdate()->findOrFail($id);
+
+            if ($payout->status !== 'pending') {
+                return $this->errorResponse('Hanya pengajuan payout berstatus pending yang dapat ditolak.', 422);
+            }
+
+            $payout->update([
+                'status' => 'rejected',
+                'notes' => trim($validated['notes']),
+                'processed_at' => now(),
+            ]);
+
+            if ($payout->seller?->user_id) {
+                UserNotification::notify(
+                    $payout->seller->user_id,
+                    'Penarikan Dana Ditolak',
+                    "Pengajuan penarikan {$payout->reference_number} ditolak: {$payout->notes}. Saldo telah dikembalikan ke saldo siap tarik Anda.",
+                    '/seller/dashboard?tab=finance',
+                    'warning'
+                );
+            }
+
+            return $this->successResponse([
+                'id' => $payout->id,
+                'status' => $payout->status,
+                'notes' => $payout->notes,
+                'processed_at' => $payout->processed_at?->toISOString(),
+            ], 'Pengajuan payout seller ditolak dan saldo dikembalikan');
+        });
+    }
+
+    public function showReturn(int $id): JsonResponse
+    {
+        $r = ReturnRequest::with([
+            'buyer:id,name,email',
+            'store:id,name',
+            'order:id,order_number',
+            'sellerOrder:id,seller_order_number,seller_status',
+            'resolver:id,name',
+        ])->findOrFail($id);
+
+        return $this->successResponse([
+            'id' => $r->id,
+            'return_number' => $r->return_number,
+            'order_id' => $r->order_id,
+            'order_number' => $r->order?->order_number,
+            'seller_order_id' => $r->seller_order_id,
+            'seller_order_number' => $r->sellerOrder?->seller_order_number,
+            'buyer_name' => $r->buyer?->name ?? '-',
+            'buyer_email' => $r->buyer?->email,
+            'store_name' => $r->store?->name ?? '-',
+            'reason_code' => $r->reason_code,
+            'reason_detail' => $r->reason_detail,
+            'evidence_image' => $r->evidence_image,
+            'refund_amount' => (int) $r->refund_amount,
+            'status' => $r->status,
+            'seller_note' => $r->seller_note,
+            'finance_note' => $r->finance_note,
+            'resolved_by_name' => $r->resolver?->name,
+            'resolved_at' => $r->resolved_at?->toISOString(),
+            'created_at' => $r->created_at?->toISOString(),
+        ], 'Platform return request retrieved');
+    }
+
     public function returns(Request $request): JsonResponse
     {
         $query = ReturnRequest::with([

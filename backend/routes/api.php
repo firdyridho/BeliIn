@@ -17,6 +17,8 @@ use App\Modules\Order\Http\Controllers\OrderController;
 use App\Modules\Order\Http\Controllers\ReturnRequestController;
 use App\Modules\Order\Http\Controllers\VoucherController;
 use App\Modules\Payment\Http\Controllers\FinanceDashboardController;
+use App\Modules\Payment\Http\Controllers\FinancePolicyController;
+use App\Modules\Payment\Http\Controllers\FinanceReconciliationReportController;
 use App\Modules\Payment\Http\Controllers\PaymentController;
 use App\Modules\Payment\Http\Controllers\PaymentWebhookController;
 use App\Modules\Seller\Http\Controllers\AdminSellerReviewController;
@@ -207,6 +209,30 @@ Route::prefix('finance')->middleware(['auth:sanctum', 'role:finance,admin'])->gr
     Route::get('/overview', [FinanceDashboardController::class, 'overview']);
     Route::get('/ledger', [FinanceDashboardController::class, 'ledger']);
     Route::get('/payouts', [FinanceDashboardController::class, 'payouts']);
+    Route::get('/payouts/{id}', [FinanceDashboardController::class, 'showPayout']);
+    Route::post('/payouts/{id}/approve', [FinanceDashboardController::class, 'approvePayout']);
+    Route::post('/payouts/{id}/reject', [FinanceDashboardController::class, 'rejectPayout']);
     Route::get('/returns', [FinanceDashboardController::class, 'returns']);
+    Route::get('/returns/{id}', [FinanceDashboardController::class, 'showReturn']);
     Route::post('/returns/{id}/resolve', [FinanceDashboardController::class, 'resolveReturn']);
+
+    Route::get('/policies', [FinancePolicyController::class, 'showPolicies']);
+    Route::put('/policies', [FinancePolicyController::class, 'updatePolicies']);
+
+    Route::get('/commission-rules', [FinancePolicyController::class, 'commissionRules']);
+    Route::post('/commission-rules', [FinancePolicyController::class, 'storeCommissionRule']);
+    Route::put('/commission-rules/{id}', [FinancePolicyController::class, 'updateCommissionRule']);
+    Route::patch('/commission-rules/{id}/toggle', [FinancePolicyController::class, 'toggleCommissionRule']);
+    Route::delete('/commission-rules/{id}', [FinancePolicyController::class, 'destroyCommissionRule']);
+
+    Route::get('/reconciliations', [FinanceReconciliationReportController::class, 'reconciliations']);
+    Route::post('/reconciliations/preview', [FinanceReconciliationReportController::class, 'previewReconciliation']);
+    Route::post('/reconciliations', [FinanceReconciliationReportController::class, 'storeReconciliation']);
+    Route::get('/reconciliations/{id}', [FinanceReconciliationReportController::class, 'showReconciliation']);
+
+    Route::get('/adjustments', [FinanceReconciliationReportController::class, 'adjustments']);
+    Route::post('/adjustments', [FinanceReconciliationReportController::class, 'storeAdjustment']);
+
+    Route::get('/reports', [FinanceReconciliationReportController::class, 'reports']);
+    Route::get('/reports/export', [FinanceReconciliationReportController::class, 'exportReportsCsv']);
 });
