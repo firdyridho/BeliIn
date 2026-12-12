@@ -574,12 +574,17 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `POST /logistics/media/upload`: upload foto bukti pengiriman.
 - `POST /logistics/shipments/{id}/events`: update status `{ event_code, location, description, delivery_proof_image?, delivery_proof_note? }`.
 
-### Platform Finance & Refund Resolution (`role:finance,admin`)
-- `GET /finance/overview`: ringkasan dana masuk, komisi 5%, biaya layanan, payout seller, refund, saldo kas bersih, dan tren 6 bulan.
-- `GET /finance/ledger`: buku besar keuangan (`payment_received`, `commission_fee`, `seller_payout`, `refund`).
-- `GET /finance/payouts`: riwayat pencairan dana seluruh seller.
-- `GET /finance/returns`: seluruh pengajuan retur lintas toko.
-- `POST /finance/returns/{id}/resolve`: selesaikan retur `{ action: "refund"|"reject", finance_note? }` dan catat entri debit refund idempoten di `financial_ledger_entries`.
+### Platform Finance, Policies, Commissions, Reconciliation & Reports (`role:finance,admin`)
+- `GET /checkout/fee-policy` (Public): konfigurasi aktif biaya layanan pembeli (`buyer_service_fee_type`, `buyer_service_fee_value`, `buyer_service_fee_max`), `commission_mode`, dan `reservation_ttl_minutes`.
+- `GET /finance/overview`: ringkasan dana masuk, komisi aktual, biaya layanan, fee payout, payout seller, refund, saldo kas bersih, `commission_mode`, dan tren 6 bulan.
+- `GET /finance/policies` & `PUT /finance/policies`: baca dan perbarui kebijakan keuangan (`commission_mode: "global"|"custom"`, `buyer_service_fee_*`, `seller_payout_fee_*`, `min_payout_amount`, `payout_auto_approve`, `reservation_ttl_minutes`).
+- `GET /finance/commission-rules`, `POST /finance/commission-rules`, `PUT /finance/commission-rules/{id}`, `PATCH /finance/commission-rules/{id}/toggle`, `DELETE /finance/commission-rules/{id}`: kelola aturan komisi Global maupun Khusus (`category` / `store`) beserta `rate_basis_points`, `fixed_amount`, `priority`, dan rentang tanggal efektif.
+- `GET /finance/ledger`: buku besar keuangan (`payment_received`, `commission_fee`, `seller_payout`, `refund`, `adjustment`).
+- `GET /finance/payouts`, `GET /finance/payouts/{id}`, `POST /finance/payouts/{id}/approve`, `POST /finance/payouts/{id}/reject`: daftar, detail, serta persetujuan/penolakan payout seller berstatus `pending`.
+- `GET /finance/returns`, `GET /finance/returns/{id}`, `POST /finance/returns/{id}/resolve`: daftar, detail, dan penyelesaian retur `{ action: "refund"|"reject", finance_note? }` (mencatat entri debit refund idempoten di `financial_ledger_entries`).
+- `GET /finance/reconciliations`, `POST /finance/reconciliations/preview`, `POST /finance/reconciliations`, `GET /finance/reconciliations/{id}`: preview pencocokan kas periode (`payments` vs `ledger` vs `payouts` & `refunds`) dan simpan histori run rekonsiliasi.
+- `GET /finance/adjustments`, `POST /finance/adjustments`: catat penyesuaian/koreksi buku besar secara append-only (`platform` atau `seller`, langsung memengaruhi saldo siap tarik seller jika ditujukan ke `seller`).
+- `GET /finance/reports` & `GET /finance/reports/export`: laporan keuangan terfilter (`date_from`, `date_to`, `store_id`, `category_id`) serta ekspor CSV UTF-8.
 
 ### Moderation (`role:moderator,admin`)
 - `GET /moderation/overview`: ringkasan statistik produk, ulasan, dan sengketa retur.
