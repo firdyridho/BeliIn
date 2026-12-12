@@ -11,6 +11,8 @@ use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\Inventory;
 use App\Modules\Order\Models\Voucher;
+use App\Modules\Payment\Models\CommissionRule;
+use App\Modules\Payment\Models\FinancialPolicy;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\Store;
 use App\Modules\Shipping\Models\ShippingProvider;
@@ -421,6 +423,32 @@ class DatabaseSeeder extends Seeder
                 'min_subtotal' => 50000,
                 'max_discount' => 50000,
                 'is_active' => true,
+            ]
+        );
+
+        // 7. Default Financial Policy & Global Commission Rule
+        if (! FinancialPolicy::exists()) {
+            FinancialPolicy::create([
+                'commission_mode' => 'global',
+                'buyer_service_fee_type' => 'flat',
+                'buyer_service_fee_value' => 1000,
+                'buyer_service_fee_max' => null,
+                'seller_payout_fee_type' => 'flat',
+                'seller_payout_fee_value' => 0,
+                'min_payout_amount' => 10000,
+                'payout_auto_approve' => true,
+                'reservation_ttl_minutes' => 15,
+                'notes' => 'Kebijakan keuangan default platform BeliIn',
+            ]);
+        }
+
+        CommissionRule::firstOrCreate(
+            ['scope_type' => 'global', 'name' => 'Komisi Global Standar (5%)'],
+            [
+                'rate_basis_points' => 500,
+                'fixed_amount' => 0,
+                'priority' => 0,
+                'status' => 'active',
             ]
         );
     }

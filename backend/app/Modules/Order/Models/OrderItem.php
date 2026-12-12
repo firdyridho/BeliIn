@@ -25,6 +25,8 @@ class OrderItem extends Model
         'quantity',
         'discount_amount',
         'line_total_amount',
+        'commission_rate_snapshot',
+        'commission_amount_snapshot',
         'weight_snapshot_gram',
     ];
 
@@ -35,6 +37,8 @@ class OrderItem extends Model
             'quantity' => 'integer',
             'discount_amount' => 'integer',
             'line_total_amount' => 'integer',
+            'commission_rate_snapshot' => 'integer',
+            'commission_amount_snapshot' => 'integer',
             'weight_snapshot_gram' => 'integer',
         ];
     }
