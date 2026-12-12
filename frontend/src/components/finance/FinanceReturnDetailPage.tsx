@@ -71,7 +71,7 @@ export const FinanceReturnDetailPage: React.FC<FinanceReturnDetailPageProps> = (
     label: item.status,
     tone: 'bg-slate-100 text-slate-700',
   };
-  const canResolve = item.status !== 'refunded' && item.status !== 'closed';
+  const canResolve = item.status === 'seller_approved';
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -128,6 +128,15 @@ export const FinanceReturnDetailPage: React.FC<FinanceReturnDetailPageProps> = (
             {item.reason_detail}
           </p>
         </div>
+
+        {item.moderator_note && (
+          <div className="space-y-1.5 text-xs">
+            <h3 className="font-bold text-ink-primary">Verifikasi Standar Moderator</h3>
+            <p className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-900">
+              {item.moderator_note}
+            </p>
+          </div>
+        )}
 
         {item.seller_note && (
           <div className="space-y-1.5 text-xs">

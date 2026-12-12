@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { ApiResponse, ReturnRequestItem } from '../types';
+import { ApiResponse, GlobalReturnPolicy, ReturnRequestItem } from '../types';
 
 export interface ModerationOverviewResponse {
   summary: {
@@ -83,12 +83,42 @@ export const moderationApi = {
     return res.data;
   },
 
+  verifyReturn: async (
+    id: number,
+    payload: { decision: 'approve' | 'reject'; moderator_note: string }
+  ) => {
+    const res = await apiClient.post<ApiResponse<{ id: number; status: string }>>(
+      `/moderation/disputes/${id}/verify`,
+      payload
+    );
+    return res.data;
+  },
+
   resolveDispute: async (
     id: number,
     payload: { decision: 'escalate_refund' | 'close'; moderator_note: string }
   ) => {
     const res = await apiClient.post<ApiResponse<{ id: number; status: string }>>(
       `/moderation/disputes/${id}/escalate`,
+      payload
+    );
+    return res.data;
+  },
+
+  getReturnPolicy: async () => {
+    const res = await apiClient.get<ApiResponse<GlobalReturnPolicy>>('/moderation/return-policy');
+    return res.data;
+  },
+
+  updateReturnPolicy: async (payload: {
+    min_return_window_days: number;
+    max_return_window_days: number;
+    require_evidence_image: boolean;
+    allowed_reason_codes: string[];
+    policy_guidelines: string;
+  }) => {
+    const res = await apiClient.put<ApiResponse<GlobalReturnPolicy>>(
+      '/moderation/return-policy',
       payload
     );
     return res.data;

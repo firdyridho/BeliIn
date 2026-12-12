@@ -40,7 +40,8 @@ export const FinanceReturnsSection: React.FC<FinanceReturnsSectionProps> = ({
         {[
           { id: 'all', label: 'Semua' },
           { id: 'seller_approved', label: 'Siap Cairkan Refund' },
-          { id: 'requested', label: 'Menunggu Seller' },
+          { id: 'moderator_approved', label: 'Menunggu Seller' },
+          { id: 'requested', label: 'Menunggu Moderator' },
           { id: 'refunded', label: 'Sudah Refund' },
           { id: 'closed', label: 'Ditutup' },
         ].map((tab) => (
@@ -73,7 +74,7 @@ export const FinanceReturnsSection: React.FC<FinanceReturnsSectionProps> = ({
               label: ret.status,
               tone: 'bg-slate-100 text-slate-700',
             };
-            const canResolve = ret.status !== 'refunded' && ret.status !== 'closed';
+            const canResolve = ret.status === 'seller_approved';
 
             return (
               <div
@@ -98,6 +99,12 @@ export const FinanceReturnsSection: React.FC<FinanceReturnsSectionProps> = ({
                     {RETURN_REASON_LABELS[ret.reason_code] || ret.reason_code}
                   </p>
                   <p className="text-xs text-ink-secondary">{ret.reason_detail}</p>
+
+                  {ret.moderator_note && (
+                    <p className="text-[11px] bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-indigo-800">
+                      Verifikasi Moderator: {ret.moderator_note}
+                    </p>
+                  )}
 
                   {ret.seller_note && (
                     <p className="text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-ink-primary">

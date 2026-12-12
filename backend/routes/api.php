@@ -80,6 +80,7 @@ Route::get('/shipping/rates', [ShippingRateController::class, 'calculate']);
 Route::get('/shipments/track/{trackingNumber}', [ShipmentController::class, 'track']);
 Route::post('/shipments/{trackingNumber}/events', [ShipmentController::class, 'addEvent']);
 Route::post('/shipments/track/{trackingNumber}/events', [ShipmentController::class, 'addEvent']);
+Route::get('/return-policy', [ReturnRequestController::class, 'publicPolicy']);
 
 // Authenticated Routes (Buyer & User)
 Route::middleware('auth:sanctum')->group(function () {
@@ -162,10 +163,14 @@ Route::middleware('auth:sanctum')->group(function () {
 // Admin Review & Management Routes (Strict admin role protected)
 Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
     Route::get('/overview', [AdminDashboardController::class, 'overview']);
+    Route::get('/monitoring', [AdminDashboardController::class, 'monitoring']);
     Route::get('/orders', [AdminDashboardController::class, 'orders']);
     Route::get('/users', [AdminDashboardController::class, 'users']);
+    Route::post('/users', [AdminDashboardController::class, 'createUser']);
     Route::patch('/users/{id}/status', [AdminDashboardController::class, 'updateUserStatus']);
     Route::patch('/users/{id}/roles', [AdminDashboardController::class, 'updateUserRoles']);
+    Route::get('/return-policy', [ModerationController::class, 'showReturnPolicy']);
+    Route::put('/return-policy', [ModerationController::class, 'updateReturnPolicy']);
 
     Route::get('/categories', [AdminCategoryController::class, 'index']);
     Route::post('/categories', [AdminCategoryController::class, 'store']);
@@ -190,7 +195,10 @@ Route::prefix('moderation')->middleware(['auth:sanctum', 'role:moderator,admin']
     Route::get('/reviews', [ModerationController::class, 'reviews']);
     Route::patch('/reviews/{id}/status', [ModerationController::class, 'updateReviewStatus']);
     Route::get('/disputes', [ModerationController::class, 'disputes']);
+    Route::post('/disputes/{id}/verify', [ModerationController::class, 'verifyReturn']);
     Route::post('/disputes/{id}/escalate', [ModerationController::class, 'resolveDispute']);
+    Route::get('/return-policy', [ModerationController::class, 'showReturnPolicy']);
+    Route::put('/return-policy', [ModerationController::class, 'updateReturnPolicy']);
 });
 
 // AnterIn Logistics Operator & Courier Routes

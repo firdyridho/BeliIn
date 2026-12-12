@@ -23,6 +23,9 @@ class ReturnRequest extends Model
         'evidence_image',
         'refund_amount',
         'status',
+        'moderator_id',
+        'moderator_note',
+        'moderator_reviewed_at',
         'seller_note',
         'finance_note',
         'resolved_by',
@@ -33,6 +36,7 @@ class ReturnRequest extends Model
     {
         return [
             'refund_amount' => 'integer',
+            'moderator_reviewed_at' => 'datetime',
             'resolved_at' => 'datetime',
         ];
     }
@@ -55,6 +59,11 @@ class ReturnRequest extends Model
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);
+    }
+
+    public function moderator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'moderator_id');
     }
 
     public function resolver(): BelongsTo

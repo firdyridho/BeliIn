@@ -560,12 +560,14 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `GET /seller/reviews` (Seller Auth): daftar ulasan toko dan metrik ringkasan.
 - `POST /seller/reviews/{id}/reply` (Seller Auth): kirim balasan `{ reply }` untuk ulasan toko.
 
-### Return & Refund Requests
+### Return & Refund Requests (4-Tahap: Buyer → Moderator Standar Check → Seller → Finance)
+- `GET /return-policy` (Public): baca standar retur global aplikasi BeliIn (`min_return_window_days`, `max_return_window_days`, `require_evidence_image`, `allowed_reason_codes`, `policy_guidelines`).
 - `POST /returns/media/upload` (Buyer Auth, `multipart/form-data` field `image`): upload bukti retur ke `/api/v1/media/returns/...`.
-- `GET /returns` (Buyer Auth): daftar pengajuan retur pembeli.
-- `POST /returns` (Buyer Auth): buat pengajuan `{ seller_order_id, reason_code, reason_detail, evidence_image? }` untuk paket `delivered`/`completed`.
+- `GET /returns` (Buyer Auth): daftar pengajuan retur pembeli lengkap dengan catatan verifikasi Moderator, Seller, & Finance.
+- `POST /returns` (Buyer Auth): buat pengajuan `{ seller_order_id, reason_code, reason_detail, evidence_image? }` untuk paket `delivered`/`completed`; memvalidasi bukti foto, alasan, dan batas hari sesuai standar global + standar produk (berstatus awal `requested`).
 - `GET /seller/returns` (Seller Auth): daftar pengajuan retur yang masuk ke toko.
-- `POST /seller/returns/{id}/respond` (Seller Auth): tanggapi `{ decision: "approve"|"reject", seller_note? }`.
+- `POST /seller/returns/{id}/respond` (Seller Auth): tanggapi `{ decision: "approve"|"reject", seller_note? }` — hanya dapat dijalankan setelah Moderator menyatakan lolos standar (`moderator_approved`).
+- Seller juga dapat mengatur `return_window_days` & `return_policy_note` pada produk (`POST/PUT /seller/products`), yang otomatis ditolak bila bertentangan/lebih lemah dari standar global platform.
 
 ### AnterIn Logistics Panel (`role:anterin_operator,courier,admin`) & Dynamic Rates
 - `GET /shipping/rates` (Public): hitung ongkos kirim dinamis AnterIn Express berbasis rumus Haversine (`origin_city`/`origin_lat`/`origin_lng` atau `store_id` -> `destination_city`/`destination_lat`/`destination_lng`) + berat paket (`weight_gram` / `total_weight`) dari aturan aktif `anterin_tariff_rules`.
@@ -587,19 +589,23 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `GET /finance/commission-rules`, `POST /finance/commission-rules`, `PUT /finance/commission-rules/{id}`, `PATCH /finance/commission-rules/{id}/toggle`, `DELETE /finance/commission-rules/{id}`: kelola aturan komisi Global maupun Khusus (`category` / `store`) beserta `rate_basis_points`, `fixed_amount`, `priority`, dan rentang tanggal efektif.
 - `GET /finance/ledger`: buku besar keuangan (`payment_received`, `walk_in_shipping`, `commission_fee`, `seller_payout`, `refund`, `adjustment`).
 - `GET /finance/payouts`, `GET /finance/payouts/{id}`, `POST /finance/payouts/{id}/approve`, `POST /finance/payouts/{id}/reject`: daftar, detail, serta persetujuan/penolakan payout seller berstatus `pending`.
-- `GET /finance/returns`, `GET /finance/returns/{id}`, `POST /finance/returns/{id}/resolve`: daftar, detail, dan penyelesaian retur `{ action: "refund"|"reject", finance_note? }` (mencatat entri debit refund idempoten di `financial_ledger_entries`).
+- `GET /finance/returns`, `GET /finance/returns/{id}`, `POST /finance/returns/{id}/resolve`: daftar, detail, dan penyelesaian retur `{ action: "refund"|"reject", finance_note? }` (hanya untuk retur berstatus `seller_approved` setelah lolos Moderator & Seller; mencatat entri debit refund idempoten di `financial_ledger_entries`).
 - `GET /finance/reconciliations`, `POST /finance/reconciliations/preview`, `POST /finance/reconciliations`, `GET /finance/reconciliations/{id}`: preview pencocokan kas periode (`payments` vs `ledger` vs `payouts` & `refunds`) dan simpan histori run rekonsiliasi.
 - `GET /finance/adjustments`, `POST /finance/adjustments`: catat penyesuaian/koreksi buku besar secara append-only (`platform` atau `seller`, langsung memengaruhi saldo siap tarik seller jika ditujukan ke `seller`).
 - `GET /finance/reports` & `GET /finance/reports/export`: laporan keuangan terfilter (`date_from`, `date_to`, `store_id`, `category_id`) serta ekspor CSV UTF-8.
 
-### Moderation (`role:moderator,admin`)
-- `GET /moderation/overview`: ringkasan statistik produk, ulasan, dan sengketa retur.
+### Moderation (`role:moderator,admin`) & Super-Admin Control (`role:admin`)
+- `GET /moderation/overview`: ringkasan statistik produk, ulasan, pengajuan retur menunggu verifikasi standar (`requested`), dan sengketa (`seller_rejected`).
 - `GET /moderation/products`: daftar produk lintas toko dengan filter status/pencarian.
 - `PATCH /moderation/products/{id}/status`: ubah status moderasi produk (`published` / `archived` / `draft`).
 - `GET /moderation/reviews`: daftar ulasan pembeli lintas toko.
 - `PATCH /moderation/reviews/{id}/status`: ubah status visibilitas ulasan (`published` / `hidden`) + hitung ulang rating toko.
-- `GET /moderation/disputes`: daftar pengajuan retur untuk mediasi sengketa.
-- `POST /moderation/disputes/{id}/escalate`: eskalasi ke tim Finance (`escalate_refund`) atau tutup sengketa (`close`).
+- `GET /moderation/disputes`: daftar pengajuan retur beserta standar retur produk untuk verifikasi Moderator dan mediasi sengketa.
+- `POST /moderation/disputes/{id}/verify`: verifikasi tahap 2 oleh Moderator `{ decision: "approve"|"reject", moderator_note }` terhadap standar aplikasi & produk (`requested` → `moderator_approved` atau `moderator_rejected`).
+- `POST /moderation/disputes/{id}/escalate`: mediasi sengketa retur yang ditolak toko (`escalate_refund` → `seller_approved`, atau `close` → `closed`).
+- `GET /moderation/return-policy` & `PUT /moderation/return-policy` (serta `GET/PUT /admin/return-policy`): kelola standar retur global platform BeliIn.
+- `POST /admin/users` (`role:admin`): buat akun non-pembeli (`finance`, `moderator`, `anterin_operator`, `courier`, `seller` dengan toko aktif, atau `admin`); `PATCH /admin/users/{id}/roles` menolak promosi akun pembeli menjadi staf internal (`422 BUYER_ROLE_PROMOTION_FORBIDDEN`).
+- `GET /admin/monitoring` (`role:admin`): ringkasan lintas modul Finance, Logistik AnterIn, Moderasi & Retur, serta histori terbaru untuk kontrol penuh Admin.
 
 ### Order Cancellation, Vouchers & Notifications
 - `POST /orders/{id}/cancel` (Buyer Auth): batalkan pesanan `pending_payment` dan lepaskan reservasi stok aktif.

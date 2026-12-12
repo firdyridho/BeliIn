@@ -61,8 +61,8 @@ class FinanceDashboardController extends Controller
         $totalSellerPayouts = (int) SellerPayout::where('status', 'completed')->sum('net_amount');
         $pendingPayoutsCount = SellerPayout::where('status', 'pending')->count();
         $totalRefunded = (int) ReturnRequest::where('status', 'refunded')->sum('refund_amount');
-        $pendingRefundAmount = (int) ReturnRequest::whereIn('status', ['requested', 'seller_approved'])->sum('refund_amount');
-        $pendingReturnsCount = ReturnRequest::whereIn('status', ['requested', 'seller_approved'])->count();
+        $pendingRefundAmount = (int) ReturnRequest::where('status', 'seller_approved')->sum('refund_amount');
+        $pendingReturnsCount = ReturnRequest::where('status', 'seller_approved')->count();
         $ledgerCount = FinancialLedgerEntry::count();
 
         $netPlatformCash = max(0, $totalPaymentReceived + $walkInShippingRevenue - $totalSellerPayouts - $totalRefunded);
@@ -325,6 +325,7 @@ class FinanceDashboardController extends Controller
             'store:id,name',
             'order:id,order_number',
             'sellerOrder:id,seller_order_number,seller_status',
+            'moderator:id,name',
             'resolver:id,name',
         ])->findOrFail($id);
 
@@ -343,6 +344,9 @@ class FinanceDashboardController extends Controller
             'evidence_image' => $r->evidence_image,
             'refund_amount' => (int) $r->refund_amount,
             'status' => $r->status,
+            'moderator_name' => $r->moderator?->name,
+            'moderator_note' => $r->moderator_note,
+            'moderator_reviewed_at' => $r->moderator_reviewed_at?->toISOString(),
             'seller_note' => $r->seller_note,
             'finance_note' => $r->finance_note,
             'resolved_by_name' => $r->resolver?->name,
@@ -358,6 +362,7 @@ class FinanceDashboardController extends Controller
             'store:id,name',
             'order:id,order_number',
             'sellerOrder:id,seller_order_number,seller_status',
+            'moderator:id,name',
             'resolver:id,name',
         ])->latest();
 
@@ -391,6 +396,9 @@ class FinanceDashboardController extends Controller
                 'evidence_image' => $r->evidence_image,
                 'refund_amount' => (int) $r->refund_amount,
                 'status' => $r->status,
+                'moderator_name' => $r->moderator?->name,
+                'moderator_note' => $r->moderator_note,
+                'moderator_reviewed_at' => $r->moderator_reviewed_at?->toISOString(),
                 'seller_note' => $r->seller_note,
                 'finance_note' => $r->finance_note,
                 'resolved_by_name' => $r->resolver?->name,
@@ -422,6 +430,15 @@ class FinanceDashboardController extends Controller
 
             if (in_array($returnRequest->status, ['refunded', 'closed'], true)) {
                 return $this->errorResponse('Pengajuan retur ini sudah selesai diproses.', 422, null, 'ALREADY_RESOLVED');
+            }
+
+            if ($returnRequest->status !== 'seller_approved') {
+                return $this->errorResponse(
+                    'Pencairan dana retur hanya dapat diproses setelah lolos verifikasi Moderator dan disetujui Toko/Seller.',
+                    422,
+                    null,
+                    'RETURN_NOT_READY_FOR_FINANCE'
+                );
             }
 
             if ($validated['action'] === 'refund') {

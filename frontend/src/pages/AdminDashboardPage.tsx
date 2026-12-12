@@ -17,10 +17,25 @@ import {
   UserX,
   KeyRound,
   Ticket,
+  UserPlus,
+  Activity,
+  Truck,
+  Scale,
+  Coins,
+  ExternalLink,
+  RotateCcw,
 } from 'lucide-react';
-import { adminApi, AdminOverviewResponse, AdminRoleOption, AdminUserItem } from '../api/admin';
+import {
+  adminApi,
+  AdminMonitoringResponse,
+  AdminOverviewResponse,
+  AdminRoleOption,
+  AdminUserItem,
+} from '../api/admin';
+import { RETURN_STATUS_LABELS } from '../api/returns';
 import { vouchersApi, VoucherItem } from '../api/vouchers';
 import { useAuthStore } from '../store/authStore';
+import { GlobalReturnPolicy } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
 import { AdminLayout, AdminSection } from '../components/admin/AdminLayout';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -44,7 +59,21 @@ export const AdminDashboardPage: React.FC = () => {
   const [usersList, setUsersList] = useState<AdminUserItem[]>([]);
   const [availableRoles, setAvailableRoles] = useState<AdminRoleOption[]>([]);
   const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [userGroupFilter, setUserGroupFilter] = useState<'all' | 'staff' | 'seller' | 'buyer'>('all');
   const [ordersList, setOrdersList] = useState<any[]>([]);
+  const [monitoring, setMonitoring] = useState<AdminMonitoringResponse | null>(null);
+  const [adminReturnPolicy, setAdminReturnPolicy] = useState<GlobalReturnPolicy | null>(null);
+  const [savingReturnPolicy, setSavingReturnPolicy] = useState(false);
+
+  // Create Staff / Non-Buyer Account Modal
+  const [createUserModalOpen, setCreateUserModalOpen] = useState(false);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserRole, setNewUserRole] = useState<'finance' | 'moderator' | 'anterin_operator' | 'courier' | 'seller' | 'admin'>('anterin_operator');
+  const [newUserStoreName, setNewUserStoreName] = useState('');
+  const [creatingUser, setCreatingUser] = useState(false);
 
   // Seller reject modal
   const [rejectTarget, setRejectTarget] = useState<any | null>(null);
@@ -80,13 +109,14 @@ export const AdminDashboardPage: React.FC = () => {
   const loadAllAdminData = async () => {
     setLoading(true);
     try {
-      const [ovRes, selRes, catRes, usrRes, ordRes, vchRes] = await Promise.allSettled([
+      const [ovRes, selRes, catRes, usrRes, ordRes, vchRes, monRes] = await Promise.allSettled([
         adminApi.getOverview(),
         adminApi.getSellerApplications(),
         adminApi.getCategories(),
         adminApi.getUsers(),
         adminApi.getOrders(),
         vouchersApi.adminGetVouchers(),
+        adminApi.getMonitoring(),
       ]);
 
       if (ovRes.status === 'fulfilled') setOverview(ovRes.value.data);
@@ -98,6 +128,10 @@ export const AdminDashboardPage: React.FC = () => {
       }
       if (ordRes.status === 'fulfilled') setOrdersList(ordRes.value.data || []);
       if (vchRes.status === 'fulfilled') setVouchersList(vchRes.value.data || []);
+      if (monRes.status === 'fulfilled' && monRes.value.data) {
+        setMonitoring(monRes.value.data);
+        setAdminReturnPolicy(monRes.value.data.return_policy);
+      }
     } finally {
       setLoading(false);
     }
@@ -245,6 +279,63 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newUserRole === 'seller' && !newUserStoreName.trim()) {
+      toast.error('Nama toko wajib diisi saat membuat akun Seller.');
+      return;
+    }
+    setCreatingUser(true);
+    try {
+      await adminApi.createUser({
+        name: newUserName.trim(),
+        email: newUserEmail.trim(),
+        phone: newUserPhone.trim() || undefined,
+        password: newUserPassword,
+        role: newUserRole,
+        store_name: newUserRole === 'seller' ? newUserStoreName.trim() : undefined,
+      });
+      toast.success(`Akun role ${newUserRole} berhasil dibuat!`);
+      setCreateUserModalOpen(false);
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPhone('');
+      setNewUserPassword('');
+      setNewUserStoreName('');
+      await loadAllAdminData();
+    } catch (err: any) {
+      const apiErrors = err?.response?.data?.errors;
+      const firstErr = apiErrors ? Object.values(apiErrors).flat()[0] : null;
+      toast.error(String(firstErr || err?.response?.data?.message || 'Gagal membuat akun baru.'));
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleSaveAdminReturnPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminReturnPolicy) return;
+    setSavingReturnPolicy(true);
+    try {
+      const res = await adminApi.updateReturnPolicy({
+        min_return_window_days: Number(adminReturnPolicy.min_return_window_days) || 3,
+        max_return_window_days: Number(adminReturnPolicy.max_return_window_days) || 14,
+        require_evidence_image: !!adminReturnPolicy.require_evidence_image,
+        allowed_reason_codes: adminReturnPolicy.allowed_reason_codes?.length
+          ? adminReturnPolicy.allowed_reason_codes
+          : ['damaged', 'wrong_item', 'not_as_described', 'missing_parts', 'other'],
+        policy_guidelines: adminReturnPolicy.policy_guidelines,
+      });
+      setAdminReturnPolicy(res.data);
+      toast.success('Standar retur global platform berhasil disimpan.');
+      await loadAllAdminData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal memperbarui standar retur.');
+    } finally {
+      setSavingReturnPolicy(false);
+    }
+  };
+
   const filteredSellers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return sellers.filter((s) => {
@@ -260,13 +351,21 @@ export const AdminDashboardPage: React.FC = () => {
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const internalRoles = ['admin', 'finance', 'moderator', 'anterin_operator', 'courier'];
     return usersList.filter((u) => {
+      const isInternal = u.roles.some((r) => internalRoles.includes(r));
+      const isSeller = u.roles.includes('seller');
+      let matchGroup = true;
+      if (userGroupFilter === 'staff') matchGroup = isInternal;
+      else if (userGroupFilter === 'seller') matchGroup = isSeller;
+      else if (userGroupFilter === 'buyer') matchGroup = u.roles.includes('buyer') && !isInternal && !isSeller;
+
       const matchRole = roleFilter === 'all' || u.roles.includes(roleFilter);
       const matchSearch =
         !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
-      return matchRole && matchSearch;
+      return matchGroup && matchRole && matchSearch;
     });
-  }, [usersList, roleFilter, searchQuery]);
+  }, [usersList, userGroupFilter, roleFilter, searchQuery]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -381,6 +480,76 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Super-Admin Cross-Workspace Command Bar */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Link
+                  to="/finance"
+                  className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 hover:border-emerald-400 transition-all space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-emerald-800">
+                    <span className="text-xs font-extrabold">Panel Finance</span>
+                    <Coins className="w-4 h-4" />
+                  </div>
+                  <p className="text-lg font-black text-emerald-900 tabular-nums">
+                    {formatRupiah(monitoring?.finance?.net_platform_cash || 0)}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 inline-flex items-center gap-1">
+                    <span>{monitoring?.finance?.pending_payouts_count || 0} payout • {monitoring?.finance?.pending_tariff_proposals || 0} tarif tunggu</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </p>
+                </Link>
+
+                <Link
+                  to="/moderation"
+                  className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 hover:border-indigo-400 transition-all space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-indigo-800">
+                    <span className="text-xs font-extrabold">Panel Moderasi &amp; Retur</span>
+                    <Scale className="w-4 h-4" />
+                  </div>
+                  <p className="text-lg font-black text-indigo-900">
+                    {monitoring?.moderation?.requested_returns || 0} Retur Baru
+                  </p>
+                  <p className="text-[11px] text-indigo-700 inline-flex items-center gap-1">
+                    <span>{monitoring?.moderation?.seller_rejected_returns || 0} sengketa • {monitoring?.moderation?.archived_products || 0} arsip</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </p>
+                </Link>
+
+                <Link
+                  to="/logistics"
+                  className="p-4 rounded-2xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 transition-all space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-rose-800">
+                    <span className="text-xs font-extrabold">Panel AnterIn Express</span>
+                    <Truck className="w-4 h-4" />
+                  </div>
+                  <p className="text-lg font-black text-rose-900">
+                    {monitoring?.logistics?.total_shipments || 0} Resi Aktif
+                  </p>
+                  <p className="text-[11px] text-rose-700 inline-flex items-center gap-1">
+                    <span>{monitoring?.logistics?.walk_in_count || 0} loket walk-in • {monitoring?.logistics?.in_transit || 0} di jalan</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </p>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('monitoring')}
+                  className="text-left p-4 rounded-2xl bg-slate-900 text-white hover:bg-slate-800 transition-all space-y-1.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">Pusat Kontrol Penuh</span>
+                    <Activity className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <p className="text-lg font-black">Supervisi Sistem</p>
+                  <p className="text-[11px] text-slate-300 inline-flex items-center gap-1">
+                    <span>Atur standar retur &amp; pantau seluruh alur</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </p>
+                </button>
+              </div>
+
               {/* Pending Seller Applications Widget */}
               <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
                 <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -476,6 +645,172 @@ export const AdminDashboardPage: React.FC = () => {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= MONITORING / SUPER-ADMIN CONTROL ================= */}
+          {activeSection === 'monitoring' && (
+            <div className="space-y-6">
+              {adminReturnPolicy && (
+                <form
+                  onSubmit={handleSaveAdminReturnPolicy}
+                  className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-ink-primary flex items-center gap-2">
+                        <RotateCcw className="w-4 h-4 text-brand-600" />
+                        <span>Standar Retur Global Aplikasi (Berlaku Lintas Toko)</span>
+                      </h3>
+                      <p className="text-xs text-ink-secondary mt-0.5">
+                        Seluruh pengajuan retur pembeli diverifikasi Moderator terhadap standar ini terlebih dahulu sebelum masuk ke Seller &amp; Finance. Seller tidak boleh membuat aturan produk di bawah batas minimum ini.
+                      </p>
+                    </div>
+                    <Button type="submit" variant="primary" size="sm" isLoading={savingReturnPolicy}>
+                      Simpan Standar Retur
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                    <div>
+                      <label className="font-semibold block mb-1">Minimal Hari Garansi Retur</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={adminReturnPolicy.min_return_window_days}
+                        onChange={(e) =>
+                          setAdminReturnPolicy({
+                            ...adminReturnPolicy,
+                            min_return_window_days: Number(e.target.value) || 1,
+                          })
+                        }
+                        className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Maksimal Hari Retur Produk</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={90}
+                        value={adminReturnPolicy.max_return_window_days}
+                        onChange={(e) =>
+                          setAdminReturnPolicy({
+                            ...adminReturnPolicy,
+                            max_return_window_days: Number(e.target.value) || 14,
+                          })
+                        }
+                        className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+                      />
+                    </div>
+                    <div className="flex items-end pb-2">
+                      <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={adminReturnPolicy.require_evidence_image}
+                          onChange={(e) =>
+                            setAdminReturnPolicy({
+                              ...adminReturnPolicy,
+                              require_evidence_image: e.target.checked,
+                            })
+                          }
+                          className="rounded text-brand-600"
+                        />
+                        <span>Wajib Unggah Foto Bukti Kendala</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold block mb-1">Pedoman Standar Retur</label>
+                    <textarea
+                      rows={2}
+                      required
+                      minLength={10}
+                      value={adminReturnPolicy.policy_guidelines}
+                      onChange={(e) =>
+                        setAdminReturnPolicy({
+                          ...adminReturnPolicy,
+                          policy_guidelines: e.target.value,
+                        })
+                      }
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                    />
+                  </div>
+                </form>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-ink-primary">Retur Terbaru (4-Tahap)</h3>
+                    <Link to="/moderation" className="text-xs font-bold text-indigo-700 hover:underline">
+                      Kelola di Moderasi →
+                    </Link>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {(monitoring?.recent_returns || []).length === 0 ? (
+                      <div className="p-6 text-center text-xs text-ink-secondary">Belum ada pengajuan retur.</div>
+                    ) : (
+                      (monitoring?.recent_returns || []).map((r) => {
+                        const st = RETURN_STATUS_LABELS[r.status] || { label: r.status, tone: 'bg-slate-100 text-slate-700' };
+                        return (
+                          <div key={r.id} className="p-4 flex items-center justify-between gap-2 text-xs">
+                            <div>
+                              <p className="font-mono font-bold text-ink-primary">{r.return_number}</p>
+                              <p className="text-[11px] text-ink-secondary">
+                                {r.buyer_name} → {r.store_name}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <span className={cn('px-2 py-0.5 rounded-md text-[10px] font-bold', st.tone)}>
+                                {st.label}
+                              </span>
+                              <p className="font-bold text-ink-primary mt-1">{formatRupiah(r.refund_amount)}</p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-ink-primary">Pengiriman AnterIn Terbaru</h3>
+                    <Link to="/logistics" className="text-xs font-bold text-rose-700 hover:underline">
+                      Buka AnterIn →
+                    </Link>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {(monitoring?.recent_shipments || []).length === 0 ? (
+                      <div className="p-6 text-center text-xs text-ink-secondary">Belum ada pengiriman AnterIn.</div>
+                    ) : (
+                      (monitoring?.recent_shipments || []).map((s) => (
+                        <div key={s.id} className="p-4 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-ink-primary">{s.tracking_number}</span>
+                              {s.shipment_type === 'walk_in' && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">
+                                  Walk-In
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-ink-secondary">
+                              {s.service_name} • Kurir: {s.courier_name}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <StatusBadge type="shipment" status={s.status} size="sm" />
+                            <p className="font-bold text-ink-primary mt-1">{formatRupiah(s.shipping_cost)}</p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -673,14 +1008,49 @@ export const AdminDashboardPage: React.FC = () => {
           {/* ================= USERS & ROLES ================= */}
           {activeSection === 'users' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { key: 'all' as const, label: 'Semua Pengguna' },
+                    { key: 'staff' as const, label: 'Tim Internal & Kurir' },
+                    { key: 'seller' as const, label: 'Toko / Seller' },
+                    { key: 'buyer' as const, label: 'Pembeli' },
+                  ].map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      onClick={() => setUserGroupFilter(g.key)}
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors',
+                        userGroupFilter === g.key
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-ink-secondary border-slate-200 hover:bg-slate-50'
+                      )}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setCreateUserModalOpen(true)}
+                  leftIcon={<UserPlus className="w-3.5 h-3.5" />}
+                >
+                  Buat Akun Non-Pembeli
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setRoleFilter('all')}
                   className={cn(
-                    'px-3 py-1.5 rounded-xl text-xs font-semibold border',
+                    'px-2.5 py-1 rounded-lg text-[11px] font-semibold border',
                     roleFilter === 'all'
-                      ? 'bg-slate-900 text-white border-slate-900'
+                      ? 'bg-brand-50 text-brand-700 border-brand-200'
                       : 'bg-white text-ink-secondary border-slate-200'
                   )}
                 >
@@ -692,9 +1062,9 @@ export const AdminDashboardPage: React.FC = () => {
                     type="button"
                     onClick={() => setRoleFilter(r.slug)}
                     className={cn(
-                      'px-3 py-1.5 rounded-xl text-xs font-semibold border',
+                      'px-2.5 py-1 rounded-lg text-[11px] font-semibold border',
                       roleFilter === r.slug
-                        ? 'bg-slate-900 text-white border-slate-900'
+                        ? 'bg-brand-50 text-brand-700 border-brand-200'
                         : 'bg-white text-ink-secondary border-slate-200'
                     )}
                   >
@@ -747,14 +1117,25 @@ export const AdminDashboardPage: React.FC = () => {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-1.5">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleOpenRoleEditor(u)}
-                                leftIcon={<KeyRound className="w-3 h-3" />}
-                              >
-                                Atur Role
-                              </Button>
+                              {!(
+                                u.roles.includes('buyer') &&
+                                !u.roles.some((r) =>
+                                  ['admin', 'finance', 'moderator', 'anterin_operator', 'courier'].includes(r)
+                                )
+                              ) ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleOpenRoleEditor(u)}
+                                  leftIcon={<KeyRound className="w-3 h-3" />}
+                                >
+                                  Atur Role
+                                </Button>
+                              ) : (
+                                <span className="px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-semibold text-slate-500">
+                                  Akun Pembeli
+                                </span>
+                              )}
                               {u.id !== user?.id && (
                                 <Button
                                   variant="outline"
@@ -1041,6 +1422,118 @@ export const AdminDashboardPage: React.FC = () => {
             </Button>
             <Button type="submit" variant="primary" size="sm" isLoading={savingCat}>
               Simpan Kategori
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Non-Buyer Account Modal */}
+      <Modal
+        isOpen={createUserModalOpen}
+        onClose={() => setCreateUserModalOpen(false)}
+        size="md"
+        title="Buat Akun Role Khusus (Non-Pembeli)"
+        description="Buat akun baru untuk tim Finance, Moderator, Operator AnterIn, Kurir, Admin, atau Toko Seller langsung."
+      >
+        <form onSubmit={handleCreateUser} className="space-y-3.5">
+          <div>
+            <label className="text-xs font-semibold text-ink-primary block mb-1">
+              Role Akun <span className="text-rose-500">*</span>
+            </label>
+            <select
+              value={newUserRole}
+              onChange={(e) => setNewUserRole(e.target.value as any)}
+              className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 font-semibold focus:bg-white focus:outline-none focus:border-brand-600"
+            >
+              <option value="anterin_operator">AnterIn Operator</option>
+              <option value="courier">Kurir AnterIn</option>
+              <option value="moderator">Moderator</option>
+              <option value="finance">Finance</option>
+              <option value="seller">Seller (Langsung Buka Toko Terverifikasi)</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                Nama Lengkap <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                placeholder="Contoh: Raka Operator"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                No. HP
+              </label>
+              <input
+                type="tel"
+                value={newUserPhone}
+                onChange={(e) => setNewUserPhone(e.target.value)}
+                placeholder="0812xxxxxxxx"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                Email Login <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="email"
+                required
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                placeholder="nama@beliin.test"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                Password Awal (Min. 8 karakter) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                placeholder="Minimal 8 karakter"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {newUserRole === 'seller' && (
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                Nama Toko Seller <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={newUserStoreName}
+                onChange={(e) => setNewUserStoreName(e.target.value)}
+                placeholder="Contoh: Toko Resmi Nusantara"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setCreateUserModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" isLoading={creatingUser}>
+              Buat Akun Sekarang
             </Button>
           </div>
         </form>

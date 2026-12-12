@@ -25,6 +25,8 @@ class Product extends Model
         'length_mm',
         'width_mm',
         'height_mm',
+        'return_window_days',
+        'return_policy_note',
         'published_at',
     ];
 
@@ -32,6 +34,7 @@ class Product extends Model
     {
         return [
             'weight_gram' => 'integer',
+            'return_window_days' => 'integer',
             'published_at' => 'datetime',
         ];
     }

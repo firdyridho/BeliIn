@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { ApiResponse } from '../types';
+import { ApiResponse, GlobalReturnPolicy } from '../types';
 
 export interface AdminOverviewResponse {
   summary: {
@@ -31,6 +31,60 @@ export interface AdminUserItem {
   status: 'active' | 'suspended';
   roles: string[];
   created_at: string;
+}
+
+export interface AdminMonitoringResponse {
+  finance: {
+    net_platform_cash: number;
+    pending_payouts_count: number;
+    pending_returns_count: number;
+    pending_refund_amount: number;
+    pending_tariff_proposals: number;
+    walk_in_shipping_revenue: number;
+  };
+  logistics: {
+    total_shipments: number;
+    walk_in_count: number;
+    pending_pickup: number;
+    in_transit: number;
+    delivered: number;
+  };
+  moderation: {
+    requested_returns: number;
+    moderator_approved_returns: number;
+    seller_rejected_returns: number;
+    archived_products: number;
+    hidden_reviews: number;
+  };
+  return_policy: GlobalReturnPolicy;
+  recent_returns: Array<{
+    id: number;
+    return_number: string;
+    order_number?: string;
+    buyer_name: string;
+    store_name: string;
+    status: string;
+    refund_amount: number;
+    created_at?: string;
+  }>;
+  recent_shipments: Array<{
+    id: number;
+    tracking_number: string;
+    shipment_type: string;
+    status: string;
+    courier_name: string;
+    service_name: string;
+    shipping_cost: number;
+    created_at?: string;
+  }>;
+  recent_ledger: Array<{
+    id: number;
+    entry_type: string;
+    direction: string;
+    amount: number;
+    idempotency_key: string;
+    created_at?: string;
+  }>;
 }
 
 export const adminApi = {
@@ -98,6 +152,18 @@ export const adminApi = {
     return res.data;
   },
 
+  async createUser(data: {
+    name: string;
+    email: string;
+    phone?: string;
+    password: string;
+    role: 'admin' | 'finance' | 'moderator' | 'anterin_operator' | 'courier' | 'seller';
+    store_name?: string;
+  }) {
+    const res = await apiClient.post<ApiResponse<AdminUserItem>>('/admin/users', data);
+    return res.data;
+  },
+
   async updateUserStatus(id: number, status: 'active' | 'suspended') {
     const res = await apiClient.patch<ApiResponse<{ id: number; status: string }>>(
       `/admin/users/${id}/status`,
@@ -116,6 +182,27 @@ export const adminApi = {
 
   async getOrders(params?: { q?: string; status?: string }) {
     const res = await apiClient.get<ApiResponse<any[]>>('/admin/orders', { params });
+    return res.data;
+  },
+
+  async getMonitoring() {
+    const res = await apiClient.get<ApiResponse<AdminMonitoringResponse>>('/admin/monitoring');
+    return res.data;
+  },
+
+  async getReturnPolicy() {
+    const res = await apiClient.get<ApiResponse<GlobalReturnPolicy>>('/admin/return-policy');
+    return res.data;
+  },
+
+  async updateReturnPolicy(payload: {
+    min_return_window_days: number;
+    max_return_window_days: number;
+    require_evidence_image: boolean;
+    allowed_reason_codes: string[];
+    policy_guidelines: string;
+  }) {
+    const res = await apiClient.put<ApiResponse<GlobalReturnPolicy>>('/admin/return-policy', payload);
     return res.data;
   },
 };

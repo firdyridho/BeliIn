@@ -508,6 +508,11 @@ export const OrderDetailPage: React.FC = () => {
                         Lihat Foto Bukti Retur
                       </a>
                     )}
+                    {returnReq.moderator_note && (
+                      <p className="text-[11px] text-indigo-800 bg-indigo-50 p-2 rounded-lg border border-indigo-200/80">
+                        Verifikasi Moderator: {returnReq.moderator_note}
+                      </p>
+                    )}
                     {returnReq.seller_note && (
                       <p className="text-[11px] text-ink-secondary bg-white p-2 rounded-lg border border-slate-200/80">
                         Catatan Toko: {returnReq.seller_note}
@@ -679,7 +684,7 @@ export const OrderDetailPage: React.FC = () => {
 
           <div className="space-y-2">
             <label className="text-xs font-semibold text-ink-primary block">
-              Foto Bukti Kendala (Opsional)
+              Foto Bukti Kendala <span className="text-rose-500">*</span>
             </label>
             <div className="flex items-center gap-3">
               <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-ink-primary cursor-pointer">
@@ -704,7 +709,7 @@ export const OrderDetailPage: React.FC = () => {
           </div>
 
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900">
-            Pengajuan retur akan ditinjau oleh toko terlebih dahulu, kemudian dicairkan ke saldo Anda oleh tim Finance BeliIn.
+            Alur Retur BeliIn: <strong>Moderator cek standar</strong> → <strong>Persetujuan Toko/Seller</strong> → <strong>Pencairan dana oleh Finance</strong>.
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

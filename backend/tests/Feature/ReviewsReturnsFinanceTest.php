@@ -30,6 +30,7 @@ class ReviewsReturnsFinanceTest extends TestCase
         $buyerRole = Role::create(['name' => 'Buyer', 'slug' => 'buyer']);
         $sellerRole = Role::create(['name' => 'Seller', 'slug' => 'seller']);
         $financeRole = Role::create(['name' => 'Finance', 'slug' => 'finance']);
+        $moderatorRole = Role::create(['name' => 'Moderator', 'slug' => 'moderator']);
 
         $buyer = User::factory()->create(['name' => 'Budi Buyer']);
         $buyer->roles()->attach($buyerRole->id);
@@ -39,6 +40,9 @@ class ReviewsReturnsFinanceTest extends TestCase
 
         $financeUser = User::factory()->create(['name' => 'Siti Finance']);
         $financeUser->roles()->attach($financeRole->id);
+
+        $moderatorUser = User::factory()->create(['name' => 'Agus Moderator']);
+        $moderatorUser->roles()->attach($moderatorRole->id);
 
         $seller = Seller::create([
             'user_id' => $sellerUser->id,
@@ -198,7 +202,24 @@ class ReviewsReturnsFinanceTest extends TestCase
             ->assertJsonPath('data.refund_amount', 450000)
             ->json('data.id');
 
-        // 5. Seller approves return
+        // 5a. Seller cannot bypass Moderator verification
+        $this->actingAs($sellerUser, 'sanctum')
+            ->postJson("/api/v1/seller/returns/{$returnId}/respond", [
+                'decision' => 'approve',
+                'seller_note' => 'Bypass test',
+            ])
+            ->assertStatus(422);
+
+        // 5b. Moderator verifies return meets platform & product standard first
+        $this->actingAs($moderatorUser, 'sanctum')
+            ->postJson("/api/v1/moderation/disputes/{$returnId}/verify", [
+                'decision' => 'approve',
+                'moderator_note' => 'Bukti foto kerusakan sesuai standar retur aplikasi & produk.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'moderator_approved');
+
+        // 5c. Seller approves return after Moderator passed it
         $this->actingAs($sellerUser, 'sanctum')
             ->postJson("/api/v1/seller/returns/{$returnId}/respond", [
                 'decision' => 'approve',

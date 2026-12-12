@@ -23,6 +23,8 @@ export interface CreateSellerProductPayload {
   description?: string;
   condition: 'new' | 'used';
   weight_gram: number;
+  return_window_days?: number | null;
+  return_policy_note?: string | null;
   primary_image?: string;
   images?: string[];
   variants: Array<{
@@ -41,6 +43,8 @@ export interface UpdateSellerProductPayload {
   condition?: 'new' | 'used';
   status?: 'draft' | 'published' | 'archived';
   weight_gram?: number;
+  return_window_days?: number | null;
+  return_policy_note?: string | null;
   primary_image?: string;
   images?: string[];
 }

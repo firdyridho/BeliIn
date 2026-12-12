@@ -198,6 +198,16 @@ export interface ProductImage {
   sort_order: number;
 }
 
+export interface GlobalReturnPolicy {
+  min_return_window_days: number;
+  max_return_window_days: number;
+  require_evidence_image: boolean;
+  allowed_reason_codes: string[];
+  policy_guidelines: string;
+  updated_by_name?: string | null;
+  updated_at?: string | null;
+}
+
 export interface Product {
   id: number;
   store_id: number;
@@ -211,6 +221,10 @@ export interface Product {
   total_stock?: number;
   average_rating?: number;
   reviews_count?: number;
+  return_window_days?: number | null;
+  effective_return_window_days?: number;
+  return_policy_note?: string | null;
+  platform_return_policy?: GlobalReturnPolicy;
   is_active: boolean;
   store?: Store;
   category?: Category;
@@ -313,9 +327,25 @@ export interface ReturnRequestItem {
   reason_detail: string;
   evidence_image?: string | null;
   refund_amount: number;
-  status: 'requested' | 'seller_approved' | 'seller_rejected' | 'refunded' | 'closed' | string;
+  status:
+    | 'requested'
+    | 'moderator_approved'
+    | 'moderator_rejected'
+    | 'seller_approved'
+    | 'seller_rejected'
+    | 'refunded'
+    | 'closed'
+    | string;
+  moderator_name?: string | null;
+  moderator_note?: string | null;
+  moderator_reviewed_at?: string | null;
   seller_note?: string | null;
   finance_note?: string | null;
+  product_return_policies?: Array<{
+    product_name: string;
+    return_window_days?: number | null;
+    return_policy_note?: string | null;
+  }>;
   resolved_by_name?: string | null;
   resolved_at?: string | null;
   created_at?: string;

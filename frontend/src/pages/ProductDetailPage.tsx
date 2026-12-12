@@ -739,6 +739,20 @@ export const ProductDetailPage: React.FC = () => {
                       {product.store?.city || 'Indonesia'}
                     </dd>
                   </div>
+                  <div className="py-2 flex justify-between gap-2">
+                    <dt className="text-ink-secondary">Garansi Retur</dt>
+                    <dd className="font-bold text-emerald-700 text-right">
+                      {product.effective_return_window_days || product.platform_return_policy?.min_return_window_days || 3} Hari (Terverifikasi Moderator)
+                    </dd>
+                  </div>
+                  {product.return_policy_note && (
+                    <div className="py-2 space-y-1">
+                      <dt className="text-ink-secondary">Standar Retur Produk</dt>
+                      <dd className="text-[11px] text-ink-primary bg-white p-2 rounded-lg border border-slate-200">
+                        {product.return_policy_note}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             </div>

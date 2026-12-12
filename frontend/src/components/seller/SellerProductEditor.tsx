@@ -12,8 +12,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { Category } from '../../types';
+import { Category, GlobalReturnPolicy } from '../../types';
 import { sellerApi } from '../../api/seller';
+import { returnsApi } from '../../api/returns';
 import { compressImageIfNeeded, resolveMediaUrl } from '../../utils/media';
 import { Button, useToast, cn } from '../ui';
 
@@ -64,8 +65,15 @@ export const SellerProductEditor: React.FC<SellerProductEditorProps> = ({
   const [uploadingImages, setUploadingImages] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [description, setDescription] = useState('');
+  const [returnWindowDays, setReturnWindowDays] = useState('');
+  const [returnPolicyNote, setReturnPolicyNote] = useState('');
+  const [globalReturnPolicy, setGlobalReturnPolicy] = useState<GlobalReturnPolicy | null>(null);
   const [variants, setVariants] = useState<VariantDraft[]>([createEmptyVariant(0)]);
   const [submittingMode, setSubmittingMode] = useState<'draft' | 'published' | null>(null);
+
+  useEffect(() => {
+    returnsApi.getGlobalPolicy().then((r) => setGlobalReturnPolicy(r.data)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (editingProduct) {
@@ -88,6 +96,12 @@ export const SellerProductEditor: React.FC<SellerProductEditorProps> = ({
       setImages(existingImages);
       setActiveImgIdx(0);
       setDescription(editingProduct.description || '');
+      setReturnWindowDays(
+        editingProduct.return_window_days !== null && editingProduct.return_window_days !== undefined
+          ? String(editingProduct.return_window_days)
+          : ''
+      );
+      setReturnPolicyNote(editingProduct.return_policy_note || '');
       setVariants([createEmptyVariant(0)]);
     } else {
       setName('');
@@ -98,6 +112,8 @@ export const SellerProductEditor: React.FC<SellerProductEditorProps> = ({
       setImages([]);
       setActiveImgIdx(0);
       setDescription('');
+      setReturnWindowDays('');
+      setReturnPolicyNote('');
       setVariants([createEmptyVariant(0)]);
     }
     setShowUrlFallback(false);
@@ -209,6 +225,8 @@ export const SellerProductEditor: React.FC<SellerProductEditorProps> = ({
           condition,
           status: targetStatus,
           weight_gram: Math.max(1, Number(weightGram) || 1),
+          return_window_days: returnWindowDays.trim() !== '' ? Number(returnWindowDays) : null,
+          return_policy_note: returnPolicyNote.trim() || null,
           primary_image: images[0] || '',
           images,
         });
@@ -231,6 +249,8 @@ export const SellerProductEditor: React.FC<SellerProductEditorProps> = ({
           condition,
           status: targetStatus === 'draft' ? 'draft' : 'published',
           weight_gram: Math.max(1, Number(weightGram) || 1),
+          return_window_days: returnWindowDays.trim() !== '' ? Number(returnWindowDays) : null,
+          return_policy_note: returnPolicyNote.trim() || null,
           primary_image: images[0] || undefined,
           images,
           variants: parsedVariants,
@@ -735,6 +755,48 @@ export const SellerProductEditor: React.FC<SellerProductEditorProps> = ({
                 </select>
               </div>
             )}
+          </div>
+
+          {/* Product Return Standard Card */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-3.5">
+            <div>
+              <h3 className="text-sm font-extrabold text-ink-primary">
+                Standar Retur Khusus Produk (Opsional)
+              </h3>
+              <p className="text-[11px] text-ink-secondary mt-0.5">
+                Standar minimum aplikasi BeliIn:{' '}
+                <strong>Minimal {globalReturnPolicy?.min_return_window_days ?? 3} hari</strong>{' '}
+                (maks {globalReturnPolicy?.max_return_window_days ?? 14} hari). Aturan produk tidak boleh melemahkan atau bertentangan dengan standar platform.
+              </p>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                Batas Hari Garansi Retur Produk
+              </label>
+              <input
+                type="number"
+                min={globalReturnPolicy?.min_return_window_days ?? 3}
+                max={globalReturnPolicy?.max_return_window_days ?? 14}
+                value={returnWindowDays}
+                onChange={(e) => setReturnWindowDays(e.target.value)}
+                placeholder={`Default: ${globalReturnPolicy?.min_return_window_days ?? 3} hari`}
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-ink-primary block mb-1">
+                Syarat Retur Tambahan Produk
+              </label>
+              <textarea
+                rows={2}
+                value={returnPolicyNote}
+                onChange={(e) => setReturnPolicyNote(e.target.value)}
+                placeholder="Contoh: Sertakan video unboxing utuh serta segel garansi belum dibuka."
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
+              />
+            </div>
           </div>
         </div>
       </div>

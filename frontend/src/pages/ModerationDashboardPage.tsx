@@ -20,7 +20,7 @@ import {
   ModerationReviewItem,
 } from '../api/moderation';
 import { RETURN_REASON_LABELS, RETURN_STATUS_LABELS } from '../api/returns';
-import { ReturnRequestItem } from '../types';
+import { GlobalReturnPolicy, ReturnRequestItem } from '../types';
 import { useAuthStore } from '../store/authStore';
 import { formatDate, formatRupiah } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
@@ -56,24 +56,31 @@ export const ModerationDashboardPage: React.FC = () => {
 
   // Dispute Escalate Modal
   const [disputeTarget, setDisputeTarget] = useState<ReturnRequestItem | null>(null);
-  const [disputeDecision, setDisputeDecision] = useState<'escalate_refund' | 'close'>('escalate_refund');
+  const [disputeMode, setDisputeMode] = useState<'verify' | 'escalate'>('verify');
+  const [disputeDecision, setDisputeDecision] = useState<'approve' | 'reject' | 'escalate_refund' | 'close'>('approve');
   const [moderatorNote, setModeratorNote] = useState('');
   const [resolvingDispute, setResolvingDispute] = useState(false);
+
+  // Global Return Policy
+  const [returnPolicy, setReturnPolicy] = useState<GlobalReturnPolicy | null>(null);
+  const [savingPolicy, setSavingPolicy] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [ovRes, prRes, rvRes, dsRes] = await Promise.allSettled([
+      const [ovRes, prRes, rvRes, dsRes, polRes] = await Promise.allSettled([
         moderationApi.getOverview(),
         moderationApi.getProducts(),
         moderationApi.getReviews(),
         moderationApi.getDisputes(),
+        moderationApi.getReturnPolicy(),
       ]);
 
       if (ovRes.status === 'fulfilled') setOverview(ovRes.value.data);
       if (prRes.status === 'fulfilled') setProducts(prRes.value.data || []);
       if (rvRes.status === 'fulfilled') setReviews(rvRes.value.data || []);
       if (dsRes.status === 'fulfilled') setDisputes(dsRes.value.data || []);
+      if (polRes.status === 'fulfilled') setReturnPolicy(polRes.value.data);
     } finally {
       setLoading(false);
     }
@@ -153,22 +160,59 @@ export const ModerationDashboardPage: React.FC = () => {
     if (!disputeTarget) return;
     setResolvingDispute(true);
     try {
-      await moderationApi.resolveDispute(disputeTarget.id, {
-        decision: disputeDecision,
-        moderator_note: moderatorNote.trim(),
-      });
-      toast.success(
-        disputeDecision === 'escalate_refund'
-          ? 'Sengketa dieskalasi ke tim Finance untuk refund.'
-          : 'Sengketa retur ditutup.'
-      );
+      if (disputeMode === 'verify') {
+        const decision = disputeDecision === 'reject' ? 'reject' : 'approve';
+        await moderationApi.verifyReturn(disputeTarget.id, {
+          decision,
+          moderator_note: moderatorNote.trim(),
+        });
+        toast.success(
+          decision === 'approve'
+            ? 'Retur lolos verifikasi standar & diteruskan ke Toko/Seller.'
+            : 'Retur ditolak karena tidak memenuhi standar aplikasi.'
+        );
+      } else {
+        const decision = disputeDecision === 'close' ? 'close' : 'escalate_refund';
+        await moderationApi.resolveDispute(disputeTarget.id, {
+          decision,
+          moderator_note: moderatorNote.trim(),
+        });
+        toast.success(
+          decision === 'escalate_refund'
+            ? 'Sengketa dieskalasi ke tim Finance untuk refund.'
+            : 'Sengketa retur ditutup.'
+        );
+      }
       setDisputeTarget(null);
       setModeratorNote('');
       await loadData();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Gagal menyelesaikan sengketa.');
+      toast.error(err?.response?.data?.message || 'Gagal memproses keputusan retur.');
     } finally {
       setResolvingDispute(false);
+    }
+  };
+
+  const handleSaveGlobalReturnPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnPolicy) return;
+    setSavingPolicy(true);
+    try {
+      const res = await moderationApi.updateReturnPolicy({
+        min_return_window_days: Number(returnPolicy.min_return_window_days) || 3,
+        max_return_window_days: Number(returnPolicy.max_return_window_days) || 14,
+        require_evidence_image: !!returnPolicy.require_evidence_image,
+        allowed_reason_codes: returnPolicy.allowed_reason_codes?.length
+          ? returnPolicy.allowed_reason_codes
+          : ['damaged', 'wrong_item', 'not_as_described', 'missing_parts', 'other'],
+        policy_guidelines: returnPolicy.policy_guidelines,
+      });
+      setReturnPolicy(res.data);
+      toast.success('Standar retur global aplikasi berhasil disimpan.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan standar retur global.');
+    } finally {
+      setSavingPolicy(false);
     }
   };
 
@@ -557,15 +601,90 @@ export const ModerationDashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* ================= DISPUTES ESCALATION ================= */}
+          {/* ================= DISPUTES & RETURN GATEKEEPER ================= */}
           {activeSection === 'disputes' && (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              {returnPolicy && (
+                <form
+                  onSubmit={handleSaveGlobalReturnPolicy}
+                  className="bg-white rounded-2xl border border-indigo-200/80 p-5 shadow-card space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-ink-primary">
+                        Standar Retur Global Platform BeliIn
+                      </h3>
+                      <p className="text-xs text-ink-secondary">
+                        Menjadi acuan verifikasi Moderator &amp; batas minimum yang wajib dipatuhi standar retur per produk Seller.
+                      </p>
+                    </div>
+                    <Button type="submit" variant="primary" size="sm" isLoading={savingPolicy} className="bg-indigo-700 hover:bg-indigo-800">
+                      Simpan Standar Retur
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label className="font-semibold block mb-1">Minimal Hari Retur</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={returnPolicy.min_return_window_days}
+                        onChange={(e) =>
+                          setReturnPolicy({ ...returnPolicy, min_return_window_days: Number(e.target.value) || 1 })
+                        }
+                        className="w-full p-2 rounded-xl border border-slate-200 bg-slate-50"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">Maksimal Hari Retur Produk</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={90}
+                        value={returnPolicy.max_return_window_days}
+                        onChange={(e) =>
+                          setReturnPolicy({ ...returnPolicy, max_return_window_days: Number(e.target.value) || 14 })
+                        }
+                        className="w-full p-2 rounded-xl border border-slate-200 bg-slate-50"
+                      />
+                    </div>
+                    <div className="flex items-end pb-2">
+                      <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={returnPolicy.require_evidence_image}
+                          onChange={(e) =>
+                            setReturnPolicy({ ...returnPolicy, require_evidence_image: e.target.checked })
+                          }
+                          className="rounded text-indigo-700"
+                        />
+                        <span>Wajib Unggah Foto Bukti Kendala</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold block mb-1">Pedoman Standar Retur Aplikasi</label>
+                    <textarea
+                      rows={2}
+                      required
+                      minLength={10}
+                      value={returnPolicy.policy_guidelines}
+                      onChange={(e) => setReturnPolicy({ ...returnPolicy, policy_guidelines: e.target.value })}
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                    />
+                  </div>
+                </form>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 {[
                   { id: 'all', label: 'Semua Retur' },
+                  { id: 'requested', label: 'Perlu Cek Standar Moderator' },
+                  { id: 'moderator_approved', label: 'Lolos Moderator (Menunggu Toko)' },
                   { id: 'seller_rejected', label: 'Ditolak Toko (Perlu Mediasi)' },
-                  { id: 'requested', label: 'Menunggu Toko' },
-                  { id: 'seller_approved', label: 'Dieskalasi / Disetujui' },
+                  { id: 'seller_approved', label: 'Disetujui Toko (Ke Finance)' },
+                  { id: 'moderator_rejected', label: 'Ditolak Moderator' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -596,7 +715,8 @@ export const ModerationDashboardPage: React.FC = () => {
                       label: ret.status,
                       tone: 'bg-slate-100 text-slate-700 border-slate-200',
                     };
-                    const canMediate = ['requested', 'seller_rejected'].includes(ret.status);
+                    const canVerify = ret.status === 'requested';
+                    const canMediate = ret.status === 'seller_rejected';
 
                     return (
                       <div
@@ -653,12 +773,61 @@ export const ModerationDashboardPage: React.FC = () => {
                               <ExternalLink className="w-3 h-3" />
                             </a>
                           )}
+                          {ret.product_return_policies && ret.product_return_policies.length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] space-y-1">
+                              <span className="font-bold text-ink-primary block">Standar Retur Produk:</span>
+                              {ret.product_return_policies.map((pp, idx) => (
+                                <p key={idx} className="text-ink-secondary">
+                                  • <strong>{pp.product_name}</strong>: Batas{' '}
+                                  {pp.return_window_days ?? returnPolicy?.min_return_window_days ?? 3} hari
+                                  {pp.return_policy_note ? ` (${pp.return_policy_note})` : ''}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                          {ret.moderator_note && (
+                            <p className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-[11px] text-indigo-800">
+                              Verifikasi Moderator ({ret.moderator_name || 'Moderator'}): {ret.moderator_note}
+                            </p>
+                          )}
                           {ret.seller_note && (
                             <p className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-ink-secondary">
-                              Catatan Toko / Moderator: {ret.seller_note}
+                              Catatan Toko / Mediasi: {ret.seller_note}
                             </p>
                           )}
                         </div>
+
+                        {canVerify && (
+                          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              onClick={() => {
+                                setDisputeTarget(ret);
+                                setDisputeMode('verify');
+                                setDisputeDecision('reject');
+                                setModeratorNote('');
+                              }}
+                            >
+                              Tolak (Tidak Sesuai Standar)
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setDisputeTarget(ret);
+                                setDisputeMode('verify');
+                                setDisputeDecision('approve');
+                                setModeratorNote('Bukti & alasan retur memenuhi standar aplikasi serta standar produk. Diteruskan ke Seller.');
+                              }}
+                              className="bg-indigo-700 hover:bg-indigo-800"
+                            >
+                              Lolos Standar (Teruskan ke Toko)
+                            </Button>
+                          </div>
+                        )}
 
                         {canMediate && (
                           <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
@@ -668,6 +837,7 @@ export const ModerationDashboardPage: React.FC = () => {
                               size="sm"
                               onClick={() => {
                                 setDisputeTarget(ret);
+                                setDisputeMode('escalate');
                                 setDisputeDecision('close');
                                 setModeratorNote('');
                               }}
@@ -680,6 +850,7 @@ export const ModerationDashboardPage: React.FC = () => {
                               size="sm"
                               onClick={() => {
                                 setDisputeTarget(ret);
+                                setDisputeMode('escalate');
                                 setDisputeDecision('escalate_refund');
                                 setModeratorNote('Bukti pembeli valid. Eskalasi ke tim Finance untuk pencairan refund.');
                               }}
@@ -736,7 +907,11 @@ export const ModerationDashboardPage: React.FC = () => {
         isOpen={!!disputeTarget}
         onClose={() => setDisputeTarget(null)}
         title={
-          disputeDecision === 'escalate_refund'
+          disputeMode === 'verify'
+            ? disputeDecision === 'approve'
+              ? 'Loloskan Standar Retur ke Toko'
+              : 'Tolak Pengajuan Retur (Tidak Sesuai Standar)'
+            : disputeDecision === 'escalate_refund'
             ? 'Eskalasi Refund ke Finance'
             : 'Tutup Sengketa Retur'
         }
@@ -754,7 +929,7 @@ export const ModerationDashboardPage: React.FC = () => {
               minLength={5}
               value={moderatorNote}
               onChange={(e) => setModeratorNote(e.target.value)}
-              placeholder="Tuliskan hasil verifikasi bukti dan alasan keputusan..."
+              placeholder="Tuliskan hasil verifikasi bukti terhadap standar aplikasi/produk..."
               className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none"
             />
           </div>
@@ -764,11 +939,17 @@ export const ModerationDashboardPage: React.FC = () => {
             </Button>
             <Button
               type="submit"
-              variant={disputeDecision === 'escalate_refund' ? 'primary' : 'danger'}
+              variant={disputeDecision === 'approve' || disputeDecision === 'escalate_refund' ? 'primary' : 'danger'}
               size="md"
               isLoading={resolvingDispute}
             >
-              {disputeDecision === 'escalate_refund' ? 'Setujui & Teruskan ke Finance' : 'Tutup Sengketa'}
+              {disputeMode === 'verify'
+                ? disputeDecision === 'approve'
+                  ? 'Lolos Standar & Kirim ke Toko'
+                  : 'Tolak Pengajuan'
+                : disputeDecision === 'escalate_refund'
+                ? 'Setujui & Teruskan ke Finance'
+                : 'Tutup Sengketa'}
             </Button>
           </div>
         </form>

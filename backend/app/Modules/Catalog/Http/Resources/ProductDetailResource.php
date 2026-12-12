@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Http\Resources;
 
+use App\Modules\Order\Models\ReturnPolicy;
 use App\Modules\Seller\Http\Resources\StoreResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -10,6 +11,11 @@ class ProductDetailResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $appPolicy = ReturnPolicy::active();
+        $effectiveReturnDays = $this->return_window_days
+            ? max($appPolicy->min_return_window_days, (int) $this->return_window_days)
+            : (int) $appPolicy->min_return_window_days;
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -18,6 +24,10 @@ class ProductDetailResource extends JsonResource
             'condition' => $this->condition,
             'status' => $this->status,
             'weight_gram' => $this->weight_gram,
+            'return_window_days' => $this->return_window_days !== null ? (int) $this->return_window_days : null,
+            'effective_return_window_days' => $effectiveReturnDays,
+            'return_policy_note' => $this->return_policy_note,
+            'platform_return_policy' => $appPolicy->toApiArray(),
             'dimensions' => [
                 'length_mm' => $this->length_mm,
                 'width_mm' => $this->width_mm,

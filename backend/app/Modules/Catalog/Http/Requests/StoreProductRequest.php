@@ -22,6 +22,8 @@ class StoreProductRequest extends FormRequest
             'condition' => ['nullable', 'string', 'in:new,used'],
             'status' => ['nullable', 'string', 'in:draft,published'],
             'weight_gram' => ['required', 'integer', 'min:1'],
+            'return_window_days' => ['nullable', 'integer', 'min:1', 'max:90'],
+            'return_policy_note' => ['nullable', 'string', 'max:500'],
             'primary_image' => ['nullable', 'string', 'max:2048'],
             'images' => ['nullable', 'array'],
             'images.*' => ['string', 'max:2048'],

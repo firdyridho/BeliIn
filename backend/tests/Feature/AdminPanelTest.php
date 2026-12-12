@@ -73,13 +73,25 @@ class AdminPanelTest extends TestCase
 
         $this->assertDatabaseMissing('categories', ['id' => $catId]);
 
-        // Update User Roles & Status
+        // Pure buyer cannot be promoted to internal staff role directly
         $this->actingAs($admin, 'sanctum')
             ->patchJson("/api/v1/admin/users/{$member->id}/roles", [
                 'roles' => ['buyer', 'moderator'],
             ])
-            ->assertStatus(200)
-            ->assertJsonCount(2, 'data.roles');
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'BUYER_ROLE_PROMOTION_FORBIDDEN');
+
+        // Admin creates non-buyer role accounts directly
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/v1/admin/users', [
+                'name' => 'Rudi Moderator',
+                'email' => 'rudi.mod@beliin.test',
+                'phone' => '081299990001',
+                'password' => 'password123',
+                'role' => 'moderator',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.roles.0', 'moderator');
 
         $this->actingAs($admin, 'sanctum')
             ->patchJson("/api/v1/admin/users/{$member->id}/status", [

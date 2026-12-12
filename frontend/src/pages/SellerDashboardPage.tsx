@@ -1604,6 +1604,11 @@ export const SellerDashboardPage: React.FC = () => {
                               Lihat Foto Bukti Pembeli
                             </a>
                           )}
+                          {ret.moderator_note && (
+                            <p className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-[11px] text-indigo-800">
+                              Hasil Verifikasi Moderator ({ret.moderator_name || 'Moderator'}): {ret.moderator_note}
+                            </p>
+                          )}
                           {ret.seller_note && (
                             <p className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-ink-secondary">
                               Catatan Toko: {ret.seller_note}
@@ -1617,6 +1622,15 @@ export const SellerDashboardPage: React.FC = () => {
                         </div>
 
                         {ret.status === 'requested' && (
+                          <div className="pt-2 border-t border-slate-100 text-[11px] text-indigo-700 font-semibold flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>
+                              Menunggu verifikasi standar retur oleh Moderator sebelum dapat disetujui atau ditolak toko.
+                            </span>
+                          </div>
+                        )}
+
+                        {ret.status === 'moderator_approved' && (
                           <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
                             <Button
                               type="button"

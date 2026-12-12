@@ -11,6 +11,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductImage;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\Inventory;
+use App\Modules\Order\Models\ReturnPolicy;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -52,6 +53,14 @@ class SellerProductController extends Controller
         $store = $seller->store;
         $validated = $request->validated();
 
+        $appPolicy = ReturnPolicy::active();
+        if ($err = $appPolicy->validateProductPolicy(
+            isset($validated['return_window_days']) ? (int) $validated['return_window_days'] : null,
+            $validated['return_policy_note'] ?? null
+        )) {
+            return $this->errorResponse($err, 422, null, 'RETURN_POLICY_CONFLICT');
+        }
+
         return DB::transaction(function () use ($store, $validated) {
             $product = Product::create([
                 'store_id' => $store->id,
@@ -61,6 +70,8 @@ class SellerProductController extends Controller
                 'description' => $validated['description'] ?? null,
                 'condition' => $validated['condition'] ?? 'new',
                 'weight_gram' => $validated['weight_gram'],
+                'return_window_days' => $validated['return_window_days'] ?? null,
+                'return_policy_note' => isset($validated['return_policy_note']) ? trim($validated['return_policy_note']) : null,
                 'status' => $validated['status'] ?? 'published',
                 'published_at' => ($validated['status'] ?? 'published') === 'published' ? now() : null,
             ]);
@@ -124,6 +135,18 @@ class SellerProductController extends Controller
         $seller = $request->user()->seller;
         $product = Product::where('store_id', $seller->store->id)->findOrFail($id);
         $validated = $request->validated();
+
+        $appPolicy = ReturnPolicy::active();
+        $nextWindow = array_key_exists('return_window_days', $validated)
+            ? ($validated['return_window_days'] !== null ? (int) $validated['return_window_days'] : null)
+            : $product->return_window_days;
+        $nextNote = array_key_exists('return_policy_note', $validated)
+            ? $validated['return_policy_note']
+            : $product->return_policy_note;
+
+        if ($err = $appPolicy->validateProductPolicy($nextWindow, $nextNote)) {
+            return $this->errorResponse($err, 422, null, 'RETURN_POLICY_CONFLICT');
+        }
 
         DB::transaction(function () use ($product, $validated) {
             $hasImagesPayload = array_key_exists('images', $validated) || array_key_exists('primary_image', $validated);

@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { ApiResponse, ReturnRequestItem } from '../types';
+import { ApiResponse, GlobalReturnPolicy, ReturnRequestItem } from '../types';
 
 export const RETURN_REASON_LABELS: Record<string, string> = {
   damaged: 'Barang Rusak / Cacat Fisik',
@@ -10,14 +10,21 @@ export const RETURN_REASON_LABELS: Record<string, string> = {
 };
 
 export const RETURN_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
-  requested: { label: 'Menunggu Toko', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
-  seller_approved: { label: 'Disetujui Toko', tone: 'bg-blue-50 text-blue-700 border-blue-200' },
-  seller_rejected: { label: 'Ditolak Toko', tone: 'bg-rose-50 text-rose-700 border-rose-200' },
+  requested: { label: 'Menunggu Cek Moderator', tone: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+  moderator_approved: { label: 'Lolos Standar (Menunggu Toko)', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
+  moderator_rejected: { label: 'Ditolak Moderator', tone: 'bg-rose-50 text-rose-700 border-rose-200' },
+  seller_approved: { label: 'Disetujui Toko (Siap Finance)', tone: 'bg-blue-50 text-blue-700 border-blue-200' },
+  seller_rejected: { label: 'Ditolak Toko (Sengketa)', tone: 'bg-rose-50 text-rose-700 border-rose-200' },
   refunded: { label: 'Dana Dikembalikan', tone: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  closed: { label: 'Ditutup Finance', tone: 'bg-slate-100 text-slate-700 border-slate-200' },
+  closed: { label: 'Ditutup', tone: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
 
 export const returnsApi = {
+  getGlobalPolicy: async () => {
+    const res = await apiClient.get<ApiResponse<GlobalReturnPolicy>>('/return-policy');
+    return res.data;
+  },
+
   uploadEvidence: async (file: File) => {
     const formData = new FormData();
     formData.append('image', file);

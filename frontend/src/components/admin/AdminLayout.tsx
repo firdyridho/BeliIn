@@ -11,13 +11,25 @@ import {
   Search,
   Shield,
   Ticket,
+  Activity,
+  Truck,
+  Scale,
+  Coins,
+  ExternalLink,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
-export type AdminSection = 'overview' | 'sellers' | 'categories' | 'users' | 'orders' | 'vouchers';
+export type AdminSection =
+  | 'overview'
+  | 'monitoring'
+  | 'sellers'
+  | 'categories'
+  | 'users'
+  | 'orders'
+  | 'vouchers';
 
 interface AdminLayoutProps {
   activeSection: AdminSection;
@@ -34,6 +46,10 @@ const SECTION_TITLES: Record<AdminSection, { title: string; subtitle: string }> 
   overview: {
     title: 'Ringkasan Marketplace',
     subtitle: 'Pantau GMV, pengajuan toko baru, transaksi, dan aktivitas platform BeliIn',
+  },
+  monitoring: {
+    title: 'Pusat Kontrol Lintas Modul',
+    subtitle: 'Supervisi penuh Finance, Logistik AnterIn, Moderasi Retur, & Standar Aplikasi',
   },
   sellers: {
     title: 'Verifikasi Seller',
@@ -74,6 +90,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     badge?: number;
   }> = [
     { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
+    { id: 'monitoring', label: 'Kontrol Penuh Sistem', icon: Activity },
     {
       id: 'sellers',
       label: 'Verifikasi Seller',
@@ -151,6 +168,32 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </button>
           );
         })}
+
+        <div className="pt-4 mt-4 border-t border-slate-100 space-y-1">
+          <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Masuk Panel Role Lain
+          </p>
+          {[
+            { to: '/finance', label: 'Panel Finance', icon: Coins },
+            { to: '/moderation', label: 'Panel Moderasi & Retur', icon: Scale },
+            { to: '/logistics', label: 'Panel AnterIn Logistik', icon: Truck },
+          ].map((link) => {
+            const LIcon = link.icon;
+            return (
+              <Link
+                key={link.to}
+                to={link.to}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-ink-primary transition-colors"
+              >
+                <span className="flex items-center gap-2.5">
+                  <LIcon className="w-4 h-4 text-slate-500" />
+                  <span>{link.label}</span>
+                </span>
+                <ExternalLink className="w-3 h-3 text-slate-400" />
+              </Link>
+            );
+          })}
+        </div>
       </div>
 
       <div className="p-3 border-t border-slate-100 space-y-1">

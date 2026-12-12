@@ -3,9 +3,11 @@
 namespace App\Modules\Admin\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Auth\Models\UserNotification;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductReview;
+use App\Modules\Order\Models\ReturnPolicy;
 use App\Modules\Order\Models\ReturnRequest;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +24,8 @@ class ModerationController extends Controller
         $publishedReviews = ProductReview::where('status', 'published')->count();
         $hiddenReviews = ProductReview::where('status', 'hidden')->count();
         $disputedReturns = ReturnRequest::whereIn('status', ['seller_rejected', 'requested'])->count();
-        $resolvedDisputes = ReturnRequest::whereIn('status', ['seller_approved', 'refunded', 'closed'])->count();
+        $pendingVerification = ReturnRequest::where('status', 'requested')->count();
+        $resolvedDisputes = ReturnRequest::whereIn('status', ['moderator_approved', 'moderator_rejected', 'seller_approved', 'refunded', 'closed'])->count();
 
         return $this->successResponse([
             'summary' => [
@@ -31,6 +34,7 @@ class ModerationController extends Controller
                 'published_reviews' => $publishedReviews,
                 'hidden_reviews' => $hiddenReviews,
                 'disputed_returns' => $disputedReturns,
+                'pending_verification_returns' => $pendingVerification,
                 'resolved_disputes' => $resolvedDisputes,
             ],
         ], 'Moderation overview retrieved');
@@ -181,7 +185,14 @@ class ModerationController extends Controller
 
     public function disputes(Request $request): JsonResponse
     {
-        $query = ReturnRequest::with(['buyer:id,name,email', 'store:id,name', 'order:id,order_number', 'sellerOrder:id,seller_order_number'])
+        $query = ReturnRequest::with([
+            'buyer:id,name,email',
+            'store:id,name',
+            'order:id,order_number',
+            'sellerOrder:id,seller_order_number',
+            'sellerOrder.items.product:id,name,return_window_days,return_policy_note',
+            'moderator:id,name',
+        ])
             ->latest();
 
         if ($status = $request->input('status')) {
@@ -213,8 +224,18 @@ class ModerationController extends Controller
                 'evidence_image' => $r->evidence_image,
                 'refund_amount' => (int) $r->refund_amount,
                 'status' => $r->status,
+                'moderator_name' => $r->moderator?->name,
+                'moderator_note' => $r->moderator_note,
+                'moderator_reviewed_at' => $r->moderator_reviewed_at?->toISOString(),
                 'seller_note' => $r->seller_note,
                 'finance_note' => $r->finance_note,
+                'product_return_policies' => $r->sellerOrder?->items
+                    ? $r->sellerOrder->items->map(fn ($it) => [
+                        'product_name' => $it->product_name_snapshot,
+                        'return_window_days' => $it->product?->return_window_days,
+                        'return_policy_note' => $it->product?->return_policy_note,
+                    ])->values()
+                    : [],
                 'created_at' => $r->created_at?->toISOString(),
             ]),
             'Moderation disputes retrieved'
@@ -273,5 +294,97 @@ class ModerationController extends Controller
             'id' => $returnRequest->id,
             'status' => $returnRequest->status,
         ], 'Sengketa retur ditutup oleh Moderator.');
+    }
+
+    public function verifyReturn(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'decision' => ['required', 'string', 'in:approve,reject'],
+            'moderator_note' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        $returnRequest = ReturnRequest::with(['store.seller'])->findOrFail($id);
+        if ($returnRequest->status !== 'requested') {
+            return $this->errorResponse(
+                'Pengajuan retur ini sudah diverifikasi Moderator sebelumnya.',
+                422,
+                null,
+                'INVALID_RETURN_STATUS'
+            );
+        }
+
+        $nextStatus = $validated['decision'] === 'approve' ? 'moderator_approved' : 'moderator_rejected';
+
+        $returnRequest->update([
+            'status' => $nextStatus,
+            'moderator_id' => $request->user()->id,
+            'moderator_note' => trim($validated['moderator_note']),
+            'moderator_reviewed_at' => now(),
+        ]);
+
+        if ($nextStatus === 'moderator_approved') {
+            if ($sellerUserId = $returnRequest->store?->seller?->user_id) {
+                UserNotification::notify(
+                    $sellerUserId,
+                    'Retur Lolos Verifikasi Moderator',
+                    "Pengajuan retur {$returnRequest->return_number} dinyatakan memenuhi standar oleh Moderator. Silakan tinjau & setujui/tolak di menu Retur Seller.",
+                    '/seller/dashboard',
+                    'return'
+                );
+            }
+            UserNotification::notify(
+                $returnRequest->buyer_id,
+                'Retur Lolos Pengecekan Standar Moderator',
+                "Pengajuan retur {$returnRequest->return_number} lolos verifikasi Moderator dan diteruskan ke Seller untuk persetujuan akhir.",
+                "/orders/{$returnRequest->order_id}",
+                'info'
+            );
+        } else {
+            UserNotification::notify(
+                $returnRequest->buyer_id,
+                'Retur Tidak Memenuhi Standar Aplikasi',
+                "Pengajuan retur {$returnRequest->return_number} ditolak Moderator: ".trim($validated['moderator_note']),
+                "/orders/{$returnRequest->order_id}",
+                'warning'
+            );
+        }
+
+        return $this->successResponse([
+            'id' => $returnRequest->id,
+            'status' => $returnRequest->status,
+            'moderator_note' => $returnRequest->moderator_note,
+            'moderator_reviewed_at' => $returnRequest->moderator_reviewed_at?->toISOString(),
+        ], $nextStatus === 'moderator_approved'
+            ? 'Retur lolos standar aplikasi & diteruskan ke Toko/Seller.'
+            : 'Retur ditolak Moderator karena tidak memenuhi standar aplikasi.');
+    }
+
+    public function showReturnPolicy(): JsonResponse
+    {
+        return $this->successResponse(ReturnPolicy::active()->toApiArray(), 'Global return policy retrieved');
+    }
+
+    public function updateReturnPolicy(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'min_return_window_days' => ['required', 'integer', 'min:1', 'max:30'],
+            'max_return_window_days' => ['required', 'integer', 'min:1', 'max:90', 'gte:min_return_window_days'],
+            'require_evidence_image' => ['required', 'boolean'],
+            'allowed_reason_codes' => ['required', 'array', 'min:1'],
+            'allowed_reason_codes.*' => ['string', 'in:damaged,wrong_item,not_as_described,missing_parts,other'],
+            'policy_guidelines' => ['required', 'string', 'min:10', 'max:2000'],
+        ]);
+
+        $policy = ReturnPolicy::active();
+        $policy->update([
+            'min_return_window_days' => (int) $validated['min_return_window_days'],
+            'max_return_window_days' => (int) $validated['max_return_window_days'],
+            'require_evidence_image' => (bool) $validated['require_evidence_image'],
+            'allowed_reason_codes_json' => array_values(array_unique($validated['allowed_reason_codes'])),
+            'policy_guidelines' => trim($validated['policy_guidelines']),
+            'updated_by' => $request->user()->id,
+        ]);
+
+        return $this->successResponse($policy->fresh('updater:id,name')->toApiArray(), 'Standar retur global berhasil diperbarui.');
     }
 }
