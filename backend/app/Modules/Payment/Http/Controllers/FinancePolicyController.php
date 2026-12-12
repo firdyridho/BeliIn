@@ -9,6 +9,7 @@ use App\Modules\Payment\Services\CommissionService;
 use App\Modules\Payment\Services\FinancialPolicyService;
 use App\Modules\Seller\Models\Store;
 use App\Traits\ApiResponse;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -60,11 +61,17 @@ class FinancePolicyController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        if (($validated['buyer_service_fee_type'] ?? null) === 'percent' && ($validated['buyer_service_fee_value'] ?? 0) > 5000) {
+        $current = $this->policyService->getActivePolicy();
+        $effectiveBuyerType = $validated['buyer_service_fee_type'] ?? $current->buyer_service_fee_type;
+        $effectiveBuyerVal = (int) ($validated['buyer_service_fee_value'] ?? $current->buyer_service_fee_value);
+        $effectivePayoutType = $validated['seller_payout_fee_type'] ?? $current->seller_payout_fee_type;
+        $effectivePayoutVal = (int) ($validated['seller_payout_fee_value'] ?? $current->seller_payout_fee_value);
+
+        if ($effectiveBuyerType === 'percent' && $effectiveBuyerVal > 5000) {
             return $this->errorResponse('Persentase biaya layanan pembeli maksimal 50% (5000 bps).', 422);
         }
 
-        if (($validated['seller_payout_fee_type'] ?? null) === 'percent' && ($validated['seller_payout_fee_value'] ?? 0) > 5000) {
+        if ($effectivePayoutType === 'percent' && $effectivePayoutVal > 5000) {
             return $this->errorResponse('Persentase biaya admin payout maksimal 50% (5000 bps).', 422);
         }
 
@@ -203,6 +210,18 @@ class FinancePolicyController extends Controller
             ], 422));
         }
 
+        $effectiveFrom = ! empty($validated['effective_from'])
+            ? (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $validated['effective_from'])
+                ? Carbon::parse($validated['effective_from'])->startOfDay()
+                : Carbon::parse($validated['effective_from']))
+            : null;
+
+        $effectiveUntil = ! empty($validated['effective_until'])
+            ? (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $validated['effective_until'])
+                ? Carbon::parse($validated['effective_until'])->endOfDay()
+                : Carbon::parse($validated['effective_until']))
+            : null;
+
         return [
             'name' => trim($validated['name']),
             'scope_type' => $validated['scope_type'],
@@ -211,8 +230,8 @@ class FinancePolicyController extends Controller
             'rate_basis_points' => (int) $validated['rate_basis_points'],
             'fixed_amount' => (int) ($validated['fixed_amount'] ?? 0),
             'priority' => (int) ($validated['priority'] ?? 0),
-            'effective_from' => $validated['effective_from'] ?? null,
-            'effective_until' => $validated['effective_until'] ?? null,
+            'effective_from' => $effectiveFrom,
+            'effective_until' => $effectiveUntil,
             'status' => $validated['status'] ?? 'active',
         ];
     }

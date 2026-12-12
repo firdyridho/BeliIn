@@ -392,58 +392,6 @@ class SellerFinanceController extends Controller
 
     private function computeSellerFinancials(Seller $seller): array
     {
-        $orders = SellerOrder::where('store_id', $seller->store->id)
-            ->whereIn('seller_status', self::PAID_STATUSES)
-            ->latest()
-            ->get();
-
-        $grossRevenue = (int) $orders->sum(
-            fn (SellerOrder $o) => max(0, $o->subtotal_amount - $o->discount_amount)
-        );
-        $platformCommission = (int) $orders->sum(
-            fn (SellerOrder $o) => $this->commissionService->computeSellerOrderCommission($o)
-        );
-        $netProfit = max(0, $grossRevenue - $platformCommission);
-
-        $settledOrders = $orders->filter(
-            fn (SellerOrder $o) => in_array($o->seller_status, self::SETTLED_STATUSES, true)
-        );
-        $settledGross = (int) $settledOrders->sum(
-            fn (SellerOrder $o) => max(0, $o->subtotal_amount - $o->discount_amount)
-        );
-        $settledCommission = (int) $settledOrders->sum(
-            fn (SellerOrder $o) => $this->commissionService->computeSellerOrderCommission($o)
-        );
-        $settledNet = max(0, $settledGross - $settledCommission);
-
-        $pendingBalance = max(0, $netProfit - $settledNet);
-
-        $adjustments = FinancialAdjustment::where('account_owner_type', 'seller')
-            ->where('account_owner_id', $seller->id)
-            ->latest('id')
-            ->get();
-
-        $adjustmentsNet = (int) $adjustments->sum(
-            fn (FinancialAdjustment $adj) => $adj->direction === 'credit' ? (int) $adj->amount : -(int) $adj->amount
-        );
-
-        $totalWithdrawn = (int) $seller->payouts()
-            ->whereIn('status', ['pending', 'completed'])
-            ->sum('amount');
-
-        $availableBalance = max(0, $settledNet + $adjustmentsNet - $totalWithdrawn);
-
-        return [
-            'orders' => $orders,
-            'adjustments' => $adjustments,
-            'adjustments_net' => $adjustmentsNet,
-            'gross_revenue' => $grossRevenue,
-            'platform_commission' => $platformCommission,
-            'net_profit' => $netProfit,
-            'settled_net' => $settledNet,
-            'pending_balance' => $pendingBalance,
-            'total_withdrawn' => $totalWithdrawn,
-            'available_balance' => $availableBalance,
-        ];
+        return $this->commissionService->computeSellerFinancials($seller);
     }
 }

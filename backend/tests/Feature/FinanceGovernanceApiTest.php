@@ -406,4 +406,131 @@ class FinanceGovernanceApiTest extends TestCase
         $this->assertStringContainsString('text/csv', (string) $csvRes->headers->get('content-type'));
         $this->assertStringContainsString('SO-REC-1', $csvRes->streamedContent());
     }
+
+    public function test_seller_debit_adjustment_enforces_available_balance_floor_and_idempotency(): void
+    {
+        ['buyer' => $buyer, 'finance' => $finance, 'seller' => $seller, 'store' => $store] = $this->seedActors();
+
+        $order = Order::create([
+            'order_number' => 'ORD-ADJ-FLR',
+            'buyer_id' => $buyer->id,
+            'shipping_address_snapshot_json' => ['city' => 'Jakarta'],
+            'subtotal_amount' => 100000,
+            'shipping_amount' => 0,
+            'service_fee_amount' => 1000,
+            'total_amount' => 101000,
+            'order_status' => 'completed',
+        ]);
+        SellerOrder::create([
+            'order_id' => $order->id,
+            'store_id' => $store->id,
+            'seller_order_number' => 'SO-ADJ-FLR',
+            'subtotal_amount' => 100000,
+            'shipping_amount' => 0,
+            'commission_amount' => 5000,
+            'seller_status' => 'delivered',
+        ]); // available_balance = 95.000
+
+        // Debit exceeding 95.000 must be rejected with 422
+        $this->actingAs($finance, 'sanctum')
+            ->postJson('/api/v1/finance/adjustments', [
+                'account_owner_type' => 'seller',
+                'account_owner_id' => $seller->id,
+                'adjustment_type' => 'manual_debit',
+                'direction' => 'debit',
+                'amount' => 100000,
+                'reason' => 'Potongan melebihi saldo',
+            ])
+            ->assertStatus(422);
+
+        // Idempotent retry with Idempotency-Key must only create one adjustment & ledger entry
+        $this->actingAs($finance, 'sanctum')
+            ->withHeader('Idempotency-Key', 'ADJ-RETRY-KEY-1')
+            ->postJson('/api/v1/finance/adjustments', [
+                'account_owner_type' => 'seller',
+                'account_owner_id' => $seller->id,
+                'adjustment_type' => 'manual_credit',
+                'direction' => 'credit',
+                'amount' => 10000,
+                'reason' => 'Bonus kompensasi',
+            ])
+            ->assertStatus(201);
+
+        $this->actingAs($finance, 'sanctum')
+            ->withHeader('Idempotency-Key', 'ADJ-RETRY-KEY-1')
+            ->postJson('/api/v1/finance/adjustments', [
+                'account_owner_type' => 'seller',
+                'account_owner_id' => $seller->id,
+                'adjustment_type' => 'manual_credit',
+                'direction' => 'credit',
+                'amount' => 10000,
+                'reason' => 'Bonus kompensasi',
+            ])
+            ->assertStatus(200);
+
+        $this->assertSame(1, \App\Modules\Payment\Models\FinancialAdjustment::where('account_owner_id', $seller->id)->count());
+        $this->assertSame(1, FinancialLedgerEntry::where('entry_type', 'adjustment')->count());
+    }
+
+    public function test_date_only_effective_until_stays_active_through_end_of_day(): void
+    {
+        ['finance' => $finance, 'store' => $store, 'category' => $category] = $this->seedActors();
+        $today = now()->toDateString();
+
+        $this->actingAs($finance, 'sanctum')
+            ->putJson('/api/v1/finance/policies', ['commission_mode' => 'custom'])
+            ->assertStatus(200);
+
+        $this->actingAs($finance, 'sanctum')
+            ->postJson('/api/v1/finance/commission-rules', [
+                'name' => 'Promo Sehari',
+                'scope_type' => 'store',
+                'store_id' => $store->id,
+                'rate_basis_points' => 200,
+                'effective_from' => $today,
+                'effective_until' => $today,
+                'status' => 'active',
+            ])
+            ->assertStatus(201);
+
+        $resolved = app(\App\Modules\Payment\Services\CommissionService::class)
+            ->resolveRuleForProduct($store->id, $category->id, now()->setTime(15, 0, 0));
+
+        $this->assertSame('store', $resolved['scope_type']);
+        $this->assertSame(200, $resolved['rate_basis_points']);
+    }
+
+    public function test_partial_policy_update_cannot_bypass_50_percent_cap(): void
+    {
+        ['finance' => $finance] = $this->seedActors();
+
+        // Set flat 6000 first (valid for flat)
+        $this->actingAs($finance, 'sanctum')
+            ->putJson('/api/v1/finance/policies', [
+                'buyer_service_fee_type' => 'flat',
+                'buyer_service_fee_value' => 6000,
+            ])
+            ->assertStatus(200);
+
+        // Switching type to 'percent' without reducing value (6000 > 5000 bps) must fail 422
+        $this->actingAs($finance, 'sanctum')
+            ->putJson('/api/v1/finance/policies', [
+                'buyer_service_fee_type' => 'percent',
+            ])
+            ->assertStatus(422);
+
+        // Set valid percent (200 bps = 2%), then partial value update to 6000 bps must fail 422
+        $this->actingAs($finance, 'sanctum')
+            ->putJson('/api/v1/finance/policies', [
+                'buyer_service_fee_type' => 'percent',
+                'buyer_service_fee_value' => 200,
+            ])
+            ->assertStatus(200);
+
+        $this->actingAs($finance, 'sanctum')
+            ->putJson('/api/v1/finance/policies', [
+                'buyer_service_fee_value' => 6000,
+            ])
+            ->assertStatus(422);
+    }
 }

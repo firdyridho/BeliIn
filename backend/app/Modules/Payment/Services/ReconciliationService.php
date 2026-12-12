@@ -7,13 +7,21 @@ use App\Modules\Payment\Models\FinancialAdjustment;
 use App\Modules\Payment\Models\FinancialLedgerEntry;
 use App\Modules\Payment\Models\Payment;
 use App\Modules\Payment\Models\Reconciliation;
+use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\SellerPayout;
 use Carbon\Carbon;
+use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ReconciliationService
 {
+    public function __construct(
+        protected ?CommissionService $commissionService = null
+    ) {
+        $this->commissionService ??= app(CommissionService::class);
+    }
+
     private const PLATFORM_CASH_ENTRY_TYPES = [
         'payment_received',
         'seller_payout',
@@ -109,12 +117,47 @@ class ReconciliationService
 
     /**
      * Create an append-only FinancialAdjustment and matching FinancialLedgerEntry atomically.
+     *
+     * @return array{adjustment: FinancialAdjustment, duplicate: bool}
      */
-    public function createAdjustment(array $data, int $actorId): FinancialAdjustment
+    public function createAdjustment(array $data, int $actorId, ?string $idempotencyKey = null): array
     {
-        return DB::transaction(function () use ($data, $actorId) {
+        return DB::transaction(function () use ($data, $actorId, $idempotencyKey) {
             $ownerType = $data['account_owner_type'] ?? 'platform';
             $ownerId = $ownerType === 'seller' ? (int) $data['account_owner_id'] : 1;
+            $amount = (int) $data['amount'];
+
+            if ($idempotencyKey) {
+                $ledgerKey = "LEDGER-ADJ-KEY-{$idempotencyKey}";
+                $existingLedger = FinancialLedgerEntry::where('idempotency_key', $ledgerKey)->first();
+                if ($existingLedger) {
+                    $existingAdj = FinancialAdjustment::with(['creator:id,name', 'reconciliation:id,reference_number'])
+                        ->where('account_owner_type', $existingLedger->account_owner_type)
+                        ->where('account_owner_id', $existingLedger->account_owner_id)
+                        ->where('direction', $existingLedger->direction)
+                        ->where('amount', $existingLedger->amount)
+                        ->latest('id')
+                        ->first();
+
+                    if ($existingAdj) {
+                        return ['adjustment' => $existingAdj, 'duplicate' => true];
+                    }
+                }
+            }
+
+            if ($ownerType === 'seller') {
+                $seller = Seller::with('store')->where('id', $ownerId)->lockForUpdate()->firstOrFail();
+
+                if ($data['direction'] === 'debit') {
+                    $metrics = $this->commissionService->computeSellerFinancials($seller);
+                    if ($amount > $metrics['available_balance']) {
+                        throw new Exception(
+                            'Nominal debit melebihi saldo siap tarik seller (Rp '.number_format($metrics['available_balance'], 0, ',', '.').').',
+                            422
+                        );
+                    }
+                }
+            }
 
             $adjustment = FinancialAdjustment::create([
                 'reconciliation_id' => $data['reconciliation_id'] ?? null,
@@ -123,11 +166,15 @@ class ReconciliationService
                 'account_owner_id' => $ownerId,
                 'adjustment_type' => $data['adjustment_type'],
                 'direction' => $data['direction'],
-                'amount' => (int) $data['amount'],
+                'amount' => $amount,
                 'reason' => trim((string) $data['reason']),
                 'created_by' => $actorId,
                 'created_at' => now(),
             ]);
+
+            $ledgerIdempotencyKey = $idempotencyKey
+                ? "LEDGER-ADJ-KEY-{$idempotencyKey}"
+                : "LEDGER-ADJ-{$adjustment->id}";
 
             FinancialLedgerEntry::create([
                 'order_id' => null,
@@ -136,9 +183,9 @@ class ReconciliationService
                 'account_owner_id' => $ownerId,
                 'entry_type' => 'adjustment',
                 'direction' => $data['direction'],
-                'amount' => (int) $data['amount'],
+                'amount' => $amount,
                 'currency' => 'IDR',
-                'idempotency_key' => "LEDGER-ADJ-{$adjustment->id}-".strtoupper(Str::random(6)),
+                'idempotency_key' => $ledgerIdempotencyKey,
                 'created_at' => now(),
             ]);
 
@@ -150,7 +197,10 @@ class ReconciliationService
                 ]);
             }
 
-            return $adjustment->load(['creator:id,name', 'reconciliation:id,reference_number']);
+            return [
+                'adjustment' => $adjustment->load(['creator:id,name', 'reconciliation:id,reference_number']),
+                'duplicate' => false,
+            ];
         });
     }
 }

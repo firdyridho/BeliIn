@@ -226,7 +226,22 @@ class FinanceReconciliationReportController extends Controller
             }
         }
 
-        $adjustment = $this->reconciliationService->createAdjustment($validated, $request->user()->id);
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key', '')) ?: null;
+
+        try {
+            $result = $this->reconciliationService->createAdjustment(
+                $validated,
+                $request->user()->id,
+                $idempotencyKey
+            );
+        } catch (\Throwable $e) {
+            $status = ($e->getCode() >= 400 && $e->getCode() < 500) ? (int) $e->getCode() : 422;
+
+            return $this->errorResponse($e->getMessage(), $status);
+        }
+
+        $adjustment = $result['adjustment'];
+        $statusCode = $result['duplicate'] ? 200 : 201;
 
         return $this->successResponse([
             'id' => $adjustment->id,
@@ -238,7 +253,7 @@ class FinanceReconciliationReportController extends Controller
             'reason' => $adjustment->reason,
             'created_by_name' => $adjustment->creator?->name ?? 'Finance',
             'created_at' => $adjustment->created_at?->toISOString(),
-        ], 'Penyesuaian buku besar berhasil dicatat secara append-only', 201);
+        ], $result['duplicate'] ? 'Penyesuaian sudah tercatat sebelumnya' : 'Penyesuaian buku besar berhasil dicatat secara append-only', $statusCode);
     }
 
     public function reports(Request $request): JsonResponse
