@@ -2,9 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
+  SlidersHorizontal,
   RotateCcw,
-  BookOpen,
   Banknote,
+  Scale,
+  FileSpreadsheet,
   ArrowLeft,
   LogOut,
   Search,
@@ -15,7 +17,13 @@ import { BrandLogo } from '../common/BrandLogo';
 import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
-export type FinanceSection = 'overview' | 'returns' | 'ledger' | 'payouts';
+export type FinanceSection =
+  | 'overview'
+  | 'policies'
+  | 'returns'
+  | 'payouts'
+  | 'reconciliation'
+  | 'reports';
 
 interface FinanceLayoutProps {
   activeSection: FinanceSection;
@@ -24,6 +32,10 @@ interface FinanceLayoutProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   pendingReturnsCount: number;
+  pendingPayoutsCount?: number;
+  pageTitle?: string;
+  pageSubtitle?: string;
+  hideSearch?: boolean;
   onLogout: () => void;
   children: React.ReactNode;
 }
@@ -31,19 +43,27 @@ interface FinanceLayoutProps {
 const SECTION_TITLES: Record<FinanceSection, { title: string; subtitle: string }> = {
   overview: {
     title: 'Ringkasan Keuangan Platform',
-    subtitle: 'Pantau arus dana masuk, komisi 5%, pencairan seller, refund, dan saldo kas BeliIn',
+    subtitle: 'Pantau arus dana masuk, komisi aktual, pencairan seller, refund, dan kas bersih BeliIn',
+  },
+  policies: {
+    title: 'Kebijakan Keuangan & Aturan Komisi',
+    subtitle: 'Atur potongan biaya layanan aplikasi, biaya payout, serta mode komisi Global atau Dibedakan',
   },
   returns: {
     title: 'Resolusi Retur & Pencairan Refund',
-    subtitle: 'Tinjau klaim retur pembeli, catat keputusan, dan cairkan dana refund ke pembeli',
-  },
-  ledger: {
-    title: 'Buku Besar Keuangan (Ledger)',
-    subtitle: 'Audit seluruh mutasi kredit & debit platform dengan idempotency key tercatat',
+    subtitle: 'Tinjau klaim retur pembeli pada halaman detail dan cairkan dana refund ke pembeli',
   },
   payouts: {
-    title: 'Riwayat Pencairan Dana Seller',
-    subtitle: 'Monitor seluruh penarikan saldo keuntungan toko ke rekening & kartu penjual',
+    title: 'Pencairan Dana Seller (Payout)',
+    subtitle: 'Monitor penarikan saldo keuntungan toko dan tinjau pengajuan yang menunggu persetujuan',
+  },
+  reconciliation: {
+    title: 'Rekonsiliasi & Buku Besar (Ledger)',
+    subtitle: 'Cocokkan mutasi payment vs ledger, catat penyesuaian append-only, dan audit histori',
+  },
+  reports: {
+    title: 'Laporan Keuangan & Ekspor',
+    subtitle: 'Filter kinerja keuangan per periode, toko, atau kategori dan unduh CSV atau cetak PDF',
   },
 };
 
@@ -54,6 +74,10 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
   searchQuery,
   onSearchChange,
   pendingReturnsCount,
+  pendingPayoutsCount = 0,
+  pageTitle,
+  pageSubtitle,
+  hideSearch = false,
   onLogout,
   children,
 }) => {
@@ -64,14 +88,21 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
     badge?: number;
   }> = [
     { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
+    { id: 'policies', label: 'Kebijakan & Komisi', icon: SlidersHorizontal },
     {
       id: 'returns',
       label: 'Retur & Refund',
       icon: RotateCcw,
       badge: pendingReturnsCount > 0 ? pendingReturnsCount : undefined,
     },
-    { id: 'ledger', label: 'Buku Besar (Ledger)', icon: BookOpen },
-    { id: 'payouts', label: 'Payout Seller', icon: Banknote },
+    {
+      id: 'payouts',
+      label: 'Payout Seller',
+      icon: Banknote,
+      badge: pendingPayoutsCount > 0 ? pendingPayoutsCount : undefined,
+    },
+    { id: 'reconciliation', label: 'Rekonsiliasi & Ledger', icon: Scale },
+    { id: 'reports', label: 'Laporan Keuangan', icon: FileSpreadsheet },
   ];
 
   const handleSelect = (section: FinanceSection) => {
@@ -79,7 +110,7 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
   };
 
   const renderSidebar = () => (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200/90">
+    <div className="flex flex-col h-full bg-white border-r border-slate-200">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center min-w-0">
           <BrandLogo brand="beliin" tone="emerald" heightClass="h-8" />
@@ -90,7 +121,7 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
       </div>
 
       <div className="px-4 py-3 border-b border-slate-100">
-        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 flex items-center gap-2.5">
+        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
             <Wallet className="w-4 h-4" />
           </div>
@@ -103,7 +134,7 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Navigasi Panel Finance">
         <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
           Panel Keuangan
         </p>
@@ -116,9 +147,9 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
               type="button"
               onClick={() => handleSelect(item.id)}
               className={cn(
-                'w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all text-left',
+                'w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left',
                 active
-                  ? 'bg-emerald-700 text-white shadow-sm'
+                  ? 'bg-emerald-700 text-white'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               )}
             >
@@ -131,7 +162,7 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
               {item.badge !== undefined && (
                 <span
                   className={cn(
-                    'px-1.5 py-0.5 rounded-md text-[10px] font-bold',
+                    'px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums',
                     active ? 'bg-white text-emerald-800' : 'bg-amber-100 text-amber-800'
                   )}
                 >
@@ -141,7 +172,7 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
             </button>
           );
         })}
-      </div>
+      </nav>
 
       <div className="p-3 border-t border-slate-100 space-y-1.5">
         <Link
@@ -167,12 +198,12 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-ink-primary font-sans flex">
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen print:hidden">
         {renderSidebar()}
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-4 sm:px-6 lg:px-8 py-3.5">
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <Link to="/" className="lg:hidden shrink-0">
@@ -180,24 +211,26 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
               </Link>
               <div className="min-w-0">
                 <h1 className="text-base sm:text-lg font-extrabold text-ink-primary truncate">
-                  {meta.title}
+                  {pageTitle || meta.title}
                 </h1>
                 <p className="text-[11px] text-ink-secondary truncate hidden sm:block">
-                  {meta.subtitle}
+                  {pageSubtitle || meta.subtitle}
                 </p>
               </div>
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Cari no. retur, order, atau referensi..."
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
-              />
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            </div>
+            {!hideSearch && (
+              <div className="relative w-full sm:w-64">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder="Cari no. retur, order, atau referensi..."
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              </div>
+            )}
           </div>
         </header>
 
@@ -206,15 +239,17 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
         </main>
       </div>
 
-      <WorkspaceMobileBottomNav
-        items={navItems}
-        activeId={activeSection}
-        onSelect={(id) => handleSelect(id as FinanceSection)}
-        onLogout={onLogout}
-        accentClass="text-emerald-700"
-        accentBgClass="bg-emerald-50"
-        maxDirectTabs={4}
-      />
+      <div className="print:hidden">
+        <WorkspaceMobileBottomNav
+          items={navItems}
+          activeId={activeSection}
+          onSelect={(id) => handleSelect(id as FinanceSection)}
+          onLogout={onLogout}
+          accentClass="text-emerald-700"
+          accentBgClass="bg-emerald-50"
+          maxDirectTabs={4}
+        />
+      </div>
     </div>
   );
 };
