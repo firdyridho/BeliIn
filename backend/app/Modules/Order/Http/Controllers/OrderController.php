@@ -146,6 +146,7 @@ class OrderController extends Controller
 
         $sellerOrders = SellerOrder::with([
             'order',
+            'store',
             'items',
             'shipment.provider',
             'shipment.service',

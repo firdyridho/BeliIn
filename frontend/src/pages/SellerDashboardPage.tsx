@@ -472,7 +472,9 @@ export const SellerDashboardPage: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
       let matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
-      if (orderStatusFilter === 'accepted') {
+      if (orderStatusFilter === 'pending') {
+        matchStatus = ['pending', 'awaiting_payment'].includes(o.status);
+      } else if (orderStatusFilter === 'accepted') {
         matchStatus = ['new', 'accepted'].includes(o.status);
       } else if (orderStatusFilter === 'processing') {
         matchStatus = ['processing', 'ready_to_ship'].includes(o.status);
@@ -1249,6 +1251,7 @@ export const SellerDashboardPage: React.FC = () => {
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                 {[
                   { key: 'all', label: 'Semua' },
+                  { key: 'pending', label: 'Menunggu Bayar' },
                   { key: 'accepted', label: 'Perlu Diproses' },
                   { key: 'processing', label: 'Sedang Dikemas / Siap Kirim' },
                   { key: 'shipped', label: 'Dikirim' },
@@ -1365,6 +1368,13 @@ export const SellerDashboardPage: React.FC = () => {
                         )}
 
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+                          {['pending', 'awaiting_payment'].includes(so.status) && (
+                            <span className="text-xs text-amber-700 font-semibold flex items-center gap-1.5 mr-auto">
+                              <Clock className="w-4 h-4 text-amber-500" />
+                              Menunggu pembayaran pembeli — tombol Kemas &amp; Kirim aktif otomatis setelah dibayar.
+                            </span>
+                          )}
+
                           {['new', 'accepted', 'processing'].includes(so.status) && !so.shipment && (
                             <Button
                               variant="danger"

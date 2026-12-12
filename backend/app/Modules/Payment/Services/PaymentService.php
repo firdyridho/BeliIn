@@ -115,6 +115,20 @@ class PaymentService
                     "/orders/{$order->id}",
                     'success'
                 );
+
+                $order->loadMissing('sellerOrders.store.seller');
+                foreach ($order->sellerOrders as $so) {
+                    $sellerUserId = $so->store?->seller?->user_id;
+                    if ($sellerUserId) {
+                        UserNotification::notify(
+                            $sellerUserId,
+                            'Pesanan Baru Siap Diproses',
+                            "Pembeli telah melunasi pesanan {$so->seller_order_number}. Silakan kemas & kirim via AnterIn Express.",
+                            '/seller/dashboard',
+                            'order'
+                        );
+                    }
+                }
             } elseif (in_array($status, ['failed', 'expired'])) {
                 $payment->update(['status' => $status]);
                 $order->update(['order_status' => 'cancelled', 'cancelled_at' => now()]);

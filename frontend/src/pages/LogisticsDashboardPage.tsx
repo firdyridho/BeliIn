@@ -600,6 +600,73 @@ export const LogisticsDashboardPage: React.FC = () => {
                 </div>
               </div>
 
+              {isOperator && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('walkin')}
+                    className="text-left p-5 rounded-2xl bg-gradient-to-br from-rose-50 to-white border border-rose-200 hover:border-rose-400 transition-all shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center">
+                        <PackagePlus className="w-4 h-4" />
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[10px] font-bold uppercase">
+                        Loket AnterIn
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-extrabold text-ink-primary">
+                      Kirim Paket Walk-In (Non-BeliIn)
+                    </h3>
+                    <p className="text-xs text-ink-secondary">
+                      Input paket pelanggan langsung di kantor hub dengan GPS &amp; ongkir otomatis masuk kas Finance.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('tariffs')}
+                    className="text-left p-5 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 hover:border-amber-400 transition-all shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center">
+                        <SlidersHorizontal className="w-4 h-4" />
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">
+                        Persetujuan Finance
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-extrabold text-ink-primary">
+                      Atur Tarif Jarak &amp; Berat AnterIn
+                    </h3>
+                    <p className="text-xs text-ink-secondary">
+                      Kelola tarif per km/kg &amp; ajukan perubahan tarif simulasi ongkir untuk disetujui tim Finance.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('shipments')}
+                    className="text-left p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-white border border-slate-200 hover:border-slate-400 transition-all shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center">
+                        <Truck className="w-4 h-4" />
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[10px] font-bold uppercase">
+                        {summary?.walk_in_count || 0} Walk-In
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-extrabold text-ink-primary">
+                      Tugaskan Kurir &amp; Pantau GPS
+                    </h3>
+                    <p className="text-xs text-ink-secondary">
+                      Assign armada kurir, pantau posisi GPS live di peta rute, dan verifikasi bukti pengantaran.
+                    </p>
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-ink-primary">
                   Antrian Pengiriman Terbaru
