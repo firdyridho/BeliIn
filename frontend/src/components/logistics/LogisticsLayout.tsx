@@ -9,13 +9,15 @@ import {
   Search,
   MapPin,
   Map as MapIcon,
+  PackagePlus,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
-export type LogisticsSection = 'overview' | 'shipments' | 'map' | 'couriers';
+export type LogisticsSection = 'overview' | 'shipments' | 'walkin' | 'tariffs' | 'map' | 'couriers';
 
 interface LogisticsLayoutProps {
   activeSection: LogisticsSection;
@@ -37,6 +39,14 @@ const SECTION_TITLES: Record<LogisticsSection, { title: string; subtitle: string
   shipments: {
     title: 'Daftar Pengiriman',
     subtitle: 'Kelola perjalanan resi, tugaskan kurir, dan unggah bukti pengantaran',
+  },
+  walkin: {
+    title: 'Loket Kirim Paket Walk-In',
+    subtitle: 'Terima titipan pengiriman paket langsung di kantor/hub AnterIn di luar transaksi BeliIn',
+  },
+  tariffs: {
+    title: 'Tarif AnterIn Express',
+    subtitle: 'Lihat tarif jarak + berat aktif dan ajukan perubahan tarif untuk disetujui tim Finance',
   },
   map: {
     title: 'Peta Rute & Navigasi Kurir',
@@ -75,6 +85,8 @@ export const LogisticsLayout: React.FC<LogisticsLayoutProps> = ({
       icon: Truck,
       badge: pendingPickupCount > 0 ? pendingPickupCount : undefined,
     },
+    { id: 'walkin', label: 'Loket Kirim Paket', shortLabel: 'Kirim', icon: PackagePlus, hidden: !isOperator },
+    { id: 'tariffs', label: 'Tarif & Usulan Finance', shortLabel: 'Tarif', icon: SlidersHorizontal, hidden: !isOperator },
     { id: 'map', label: 'Peta Rute', shortLabel: 'Peta', icon: MapIcon },
     { id: 'couriers', label: 'Armada Kurir', shortLabel: 'Kurir', icon: Users, hidden: !isOperator },
   ];

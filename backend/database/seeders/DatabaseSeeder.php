@@ -15,8 +15,10 @@ use App\Modules\Payment\Models\CommissionRule;
 use App\Modules\Payment\Models\FinancialPolicy;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\Store;
+use App\Modules\Shipping\Models\AnterinTariffRule;
 use App\Modules\Shipping\Models\ShippingProvider;
 use App\Modules\Shipping\Models\ShippingService;
+use App\Modules\Shipping\Services\AnterInShippingProvider;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -139,6 +141,11 @@ class DatabaseSeeder extends Seeder
                 'slug' => 'nusantara-gadget',
                 'description' => 'Pusat gadget, aksesoris audio nirkabel, dan periferal produktivitas resmi bergaransi 1 tahun.',
                 'logo_path' => 'logos/beliin-logo-dummy.svg',
+                'city' => 'Jakarta Selatan',
+                'province' => 'DKI Jakarta',
+                'address_line' => 'Jl. Kemang Raya No. 88, Mampang Prapatan, Jakarta Selatan',
+                'latitude' => -6.2615,
+                'longitude' => 106.8106,
                 'status' => 'active',
                 'rating_summary' => 4.95,
             ]
@@ -164,6 +171,11 @@ class DatabaseSeeder extends Seeder
                 'slug' => 'anterin-gear-official',
                 'description' => 'Perlengkapan ekspedisi, jaket outdoor anti-angin tahan cuaca ekstrem, tas ransel kurir, dan merchandise resmi AnterIn Express.',
                 'logo_path' => 'logos/anterin-logo-dummy.svg',
+                'city' => 'Bandung',
+                'province' => 'Jawa Barat',
+                'address_line' => 'Jl. Asia Afrika No. 112, Sumur Bandung, Kota Bandung',
+                'latitude' => -6.9218,
+                'longitude' => 107.6069,
                 'status' => 'active',
                 'rating_summary' => 4.88,
             ]
@@ -192,6 +204,26 @@ class DatabaseSeeder extends Seeder
             ['shipping_provider_id' => $anterin->id, 'service_code' => 'instant'],
             ['service_name' => 'AnterIn Instant (1-2 jam)', 'estimated_min_days' => 0, 'estimated_max_days' => 0, 'is_active' => true]
         );
+        ShippingService::updateOrCreate(
+            ['shipping_provider_id' => $anterin->id, 'service_code' => 'cargo'],
+            ['service_name' => 'AnterIn Cargo (2-4 hari)', 'estimated_min_days' => 2, 'estimated_max_days' => 4, 'is_active' => true]
+        );
+
+        foreach (AnterInShippingProvider::DEFAULT_TARIFFS as $code => $tariff) {
+            AnterinTariffRule::firstOrCreate(
+                ['service_code' => $code],
+                [
+                    'service_name' => $tariff['service_name'],
+                    'base_fee' => $tariff['base_fee'],
+                    'per_km_rate' => $tariff['per_km_rate'],
+                    'per_kg_rate' => $tariff['per_kg_rate'],
+                    'min_fee' => $tariff['min_fee'],
+                    'estimated_min_days' => $tariff['estimated_min_days'],
+                    'estimated_max_days' => $tariff['estimated_max_days'],
+                    'is_active' => true,
+                ]
+            );
+        }
 
         $jne = ShippingProvider::updateOrCreate(
             ['code' => 'jne'],

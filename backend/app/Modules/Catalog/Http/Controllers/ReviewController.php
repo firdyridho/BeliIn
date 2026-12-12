@@ -90,7 +90,10 @@ class ReviewController extends Controller
             return $this->errorResponse('Item pesanan tidak ditemukan pada akun Anda.', 403, null, 'FORBIDDEN');
         }
 
-        if (! in_array($sellerOrder->seller_status, ['delivered', 'completed'], true)) {
+        $canReview = in_array($sellerOrder->seller_status, ['delivered', 'completed'], true)
+            || ($order->order_status === 'completed' && ! in_array($sellerOrder->seller_status, ['cancelled', 'refunded'], true));
+
+        if (! $canReview) {
             return $this->errorResponse(
                 'Ulasan hanya dapat dikirim setelah pesanan diterima (status Terkirim / Selesai).',
                 422,

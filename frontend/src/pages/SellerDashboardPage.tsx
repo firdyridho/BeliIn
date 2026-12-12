@@ -26,6 +26,8 @@ import {
   RotateCcw,
   Star,
   MessageSquare,
+  MapPin,
+  Crosshair,
 } from 'lucide-react';
 import { sellerApi } from '../api/seller';
 import { ordersApi } from '../api/orders';
@@ -44,6 +46,7 @@ import {
   ReturnRequestItem,
 } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
+import { acquireAccuratePosition } from '../utils/gps';
 import { resolveMediaUrl } from '../utils/media';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { SellerLayout, SellerSection } from '../components/seller/SellerLayout';
@@ -116,7 +119,17 @@ export const SellerDashboardPage: React.FC = () => {
   // Store Settings Form
   const [editStoreName, setEditStoreName] = useState('');
   const [editStoreDesc, setEditStoreDesc] = useState('');
+  const [editStoreCity, setEditStoreCity] = useState('Jakarta Selatan');
+  const [editStoreProvince, setEditStoreProvince] = useState('DKI Jakarta');
+  const [editStoreAddress, setEditStoreAddress] = useState('');
+  const [editStoreLat, setEditStoreLat] = useState<string>('');
+  const [editStoreLng, setEditStoreLng] = useState<string>('');
+  const [locatingStoreGps, setLocatingStoreGps] = useState(false);
+  const [storeGpsAccuracy, setStoreGpsAccuracy] = useState<number | null>(null);
   const [savingStore, setSavingStore] = useState(false);
+  const [selectedServiceByOrder, setSelectedServiceByOrder] = useState<Record<number, string>>({});
+  const [cancellingOrder, setCancellingOrder] = useState<SellerOrder | null>(null);
+  const [cancellingOrderBusy, setCancellingOrderBusy] = useState(false);
 
   // Product Editor & Modals
   const [isProductEditorOpen, setIsProductEditorOpen] = useState(false);
@@ -147,6 +160,11 @@ export const SellerDashboardPage: React.FC = () => {
       if (storeData) {
         setEditStoreName(storeData.name || '');
         setEditStoreDesc(storeData.description || '');
+        setEditStoreCity(storeData.city || 'Jakarta Selatan');
+        setEditStoreProvince(storeData.province || 'DKI Jakarta');
+        setEditStoreAddress(storeData.address_line || '');
+        setEditStoreLat(storeData.latitude !== null && storeData.latitude !== undefined ? String(storeData.latitude) : '');
+        setEditStoreLng(storeData.longitude !== null && storeData.longitude !== undefined ? String(storeData.longitude) : '');
       }
 
       if (storeData && appData?.status !== 'pending' && appData?.status !== 'rejected') {
@@ -214,16 +232,61 @@ export const SellerDashboardPage: React.FC = () => {
     e.preventDefault();
     setSavingStore(true);
     try {
+      const parsedLat = editStoreLat.trim() !== '' ? Number(editStoreLat) : null;
+      const parsedLng = editStoreLng.trim() !== '' ? Number(editStoreLng) : null;
       const res = await sellerApi.updateStore({
         name: editStoreName.trim(),
         description: editStoreDesc.trim(),
+        city: editStoreCity.trim() || undefined,
+        province: editStoreProvince.trim() || undefined,
+        address_line: editStoreAddress.trim() || undefined,
+        latitude: parsedLat !== null && !Number.isNaN(parsedLat) ? parsedLat : null,
+        longitude: parsedLng !== null && !Number.isNaN(parsedLng) ? parsedLng : null,
       });
       setStore(res.data);
-      toast.success('Profil toko berhasil diperbarui.');
+      toast.success('Profil & lokasi GPS toko berhasil diperbarui.');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal memperbarui profil toko.');
     } finally {
       setSavingStore(false);
+    }
+  };
+
+  const handleUseStoreGps = async () => {
+    setLocatingStoreGps(true);
+    try {
+      const fix = await acquireAccuratePosition({ targetAccuracyMeters: 35, maxWaitMs: 5500 });
+      setEditStoreLat(String(fix.lat));
+      setEditStoreLng(String(fix.lng));
+      setStoreGpsAccuracy(fix.accuracy);
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${fix.lat}&lon=${fix.lng}&addressdetails=1&accept-language=id`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const addr = data?.address;
+          if (addr) {
+            const detectedCity = addr.city || addr.town || addr.municipality || addr.county || addr.state_district;
+            if (detectedCity) setEditStoreCity(String(detectedCity).replace(/^(Kota Administrasi|Kota|Kabupaten)\s+/i, ''));
+            if (addr.state) setEditStoreProvince(addr.state);
+            if (data.display_name && !editStoreAddress.trim()) {
+              setEditStoreAddress(data.display_name.split(',').slice(0, 3).join(',').trim());
+            }
+          }
+        }
+      } catch {
+        // Reverse geocode best-effort; coordinates already captured
+      }
+      if (fix.isLowAccuracy) {
+        toast.warning(`Lokasi GPS toko terbaca ±${fix.accuracy}m (sinyal jaringan). Periksa kota & koordinat sebelum menyimpan.`);
+      } else {
+        toast.success(`Koordinat GPS toko ditemukan akurat (±${fix.accuracy}m).`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengambil GPS toko.');
+    } finally {
+      setLocatingStoreGps(false);
     }
   };
 
@@ -240,14 +303,31 @@ export const SellerDashboardPage: React.FC = () => {
     }
   };
 
-  const handleShipWithAnterIn = async (orderId: number) => {
-    setUpdatingId(orderId);
+  const handleConfirmCancelOrder = async () => {
+    if (!cancellingOrder) return;
+    setCancellingOrderBusy(true);
     try {
-      const res = await ordersApi.shipSellerOrder(orderId, {
-        shipping_service_id: 1,
+      await ordersApi.updateSellerOrderStatus(cancellingOrder.id, 'cancelled');
+      toast.success(`Pesanan ${cancellingOrder.seller_order_number} berhasil dibatalkan.`);
+      setCancellingOrder(null);
+      await loadDashboardData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal membatalkan pesanan.');
+    } finally {
+      setCancellingOrderBusy(false);
+    }
+  };
+
+  const handleShipWithAnterIn = async (so: SellerOrder) => {
+    setUpdatingId(so.id);
+    try {
+      const chosenCode = selectedServiceByOrder[so.id] || so.shipping_service_code || 'reg';
+      const res = await ordersApi.shipSellerOrder(so.id, {
+        service_code: chosenCode,
       });
+      const resi = (res.data as any)?.shipment?.tracking_number || (res.data as any)?.tracking_number || '-';
       toast.success(
-        `Paket diserahkan ke AnterIn Express! Resi: ${res.data.tracking_number}`,
+        `Paket diserahkan ke AnterIn Express (${chosenCode.toUpperCase()})! Resi: ${resi}`,
         'Pengiriman Dibuat'
       );
       await loadDashboardData();
@@ -391,7 +471,16 @@ export const SellerDashboardPage: React.FC = () => {
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
-      const matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+      let matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+      if (orderStatusFilter === 'accepted') {
+        matchStatus = ['new', 'accepted'].includes(o.status);
+      } else if (orderStatusFilter === 'processing') {
+        matchStatus = ['processing', 'ready_to_ship'].includes(o.status);
+      } else if (orderStatusFilter === 'delivered') {
+        matchStatus = ['delivered', 'completed'].includes(o.status);
+      } else if (orderStatusFilter === 'cancelled') {
+        matchStatus = ['cancelled', 'refunded'].includes(o.status);
+      }
       const matchSearch =
         !q ||
         o.seller_order_number.toLowerCase().includes(q) ||
@@ -1160,10 +1249,11 @@ export const SellerDashboardPage: React.FC = () => {
               <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
                 {[
                   { key: 'all', label: 'Semua' },
-                  { key: 'accepted', label: 'Diterima Toko' },
-                  { key: 'processing', label: 'Sedang Dikemas' },
+                  { key: 'accepted', label: 'Perlu Diproses' },
+                  { key: 'processing', label: 'Sedang Dikemas / Siap Kirim' },
                   { key: 'shipped', label: 'Dikirim' },
                   { key: 'delivered', label: 'Selesai' },
+                  { key: 'cancelled', label: 'Dibatalkan' },
                 ].map((chip) => (
                   <button
                     key={chip.key}
@@ -1199,12 +1289,29 @@ export const SellerDashboardPage: React.FC = () => {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-mono font-bold text-xs text-ink-primary">
                                 {so.seller_order_number}
                               </span>
                               <StatusBadge type="seller_order" status={so.status} size="sm" />
+                              {so.shipping_service_code && (
+                                <span className="px-2 py-0.5 rounded-md bg-anterin-50 text-anterin-800 border border-anterin-200 text-[10px] font-bold uppercase">
+                                  AnterIn {so.shipping_service_code}
+                                </span>
+                              )}
                             </div>
+                            {so.shipping_address && (
+                              <p className="text-[11px] text-ink-secondary mt-1.5 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-brand-600 shrink-0" />
+                                <span>
+                                  Kirim ke:{' '}
+                                  <strong className="text-ink-primary">
+                                    {so.shipping_address.recipient_name || 'Pembeli'}
+                                  </strong>{' '}
+                                  ({so.shipping_address.city}) — {so.shipping_address.address_line}
+                                </span>
+                              </p>
+                            )}
                             {so.buyer_notes && (
                               <p className="text-[11px] text-amber-800 mt-1.5 bg-amber-50 border border-amber-200/70 px-2.5 py-1 rounded-lg inline-block">
                                 Catatan Pembeli: {so.buyer_notes}
@@ -1258,7 +1365,19 @@ export const SellerDashboardPage: React.FC = () => {
                         )}
 
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
-                          {so.status === 'accepted' && (
+                          {['new', 'accepted', 'processing'].includes(so.status) && !so.shipment && (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              disabled={isUpdating}
+                              onClick={() => setCancellingOrder(so)}
+                              leftIcon={<XCircle className="w-4 h-4" />}
+                            >
+                              Batalkan Pesanan
+                            </Button>
+                          )}
+
+                          {(so.status === 'accepted' || so.status === 'new') && (
                             <Button
                               variant="secondary"
                               size="sm"
@@ -1270,21 +1389,53 @@ export const SellerDashboardPage: React.FC = () => {
                           )}
 
                           {so.status === 'processing' && !so.shipment && (
-                            <Button
-                              variant="anterin"
-                              size="sm"
-                              isLoading={isUpdating}
-                              onClick={() => handleShipWithAnterIn(so.id)}
-                              leftIcon={<Truck className="w-4 h-4" />}
-                            >
-                              Kirim dengan AnterIn Express (Generate AWB)
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                value={selectedServiceByOrder[so.id] || so.shipping_service_code || 'reg'}
+                                onChange={(e) =>
+                                  setSelectedServiceByOrder((prev) => ({
+                                    ...prev,
+                                    [so.id]: e.target.value,
+                                  }))
+                                }
+                                aria-label="Pilih layanan AnterIn Express"
+                                className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 font-semibold text-ink-primary focus:outline-none focus:border-brand-600"
+                              >
+                                <option value="reg">AnterIn Regular</option>
+                                <option value="sameday">AnterIn Same Day</option>
+                                <option value="instant">AnterIn Instant</option>
+                                <option value="cargo">AnterIn Cargo</option>
+                              </select>
+                              <Button
+                                variant="anterin"
+                                size="sm"
+                                isLoading={isUpdating}
+                                onClick={() => handleShipWithAnterIn(so)}
+                                leftIcon={<Truck className="w-4 h-4" />}
+                              >
+                                Kirim dengan AnterIn Express (Generate AWB)
+                              </Button>
+                            </div>
+                          )}
+
+                          {so.status === 'ready_to_ship' && (
+                            <span className="text-xs text-brand-700 font-semibold flex items-center gap-1.5">
+                              <Clock className="w-4 h-4 text-brand-600" />
+                              Siap Dijemput Kurir AnterIn
+                            </span>
                           )}
 
                           {so.status === 'shipped' && (
                             <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1.5">
                               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                              Paket Sedang Ditangani AnterIn
+                              Paket Sedang Diantar Kurir AnterIn
+                            </span>
+                          )}
+
+                          {(so.status === 'delivered' || so.status === 'completed') && (
+                            <span className="text-xs text-emerald-700 font-bold flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                              Pesanan Selesai &amp; Diterima Pembeli
                             </span>
                           )}
                         </div>
@@ -1654,12 +1805,110 @@ export const SellerDashboardPage: React.FC = () => {
                     Deskripsi Toko
                   </label>
                   <textarea
-                    rows={4}
+                    rows={3}
                     value={editStoreDesc}
                     onChange={(e) => setEditStoreDesc(e.target.value)}
                     placeholder="Ceritakan keunggulan, jam operasional, dan jaminan toko Anda..."
                     className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
                   />
+                </div>
+
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-ink-primary block">
+                        Lokasi Pickup Toko (Asal Ongkir AnterIn)
+                      </span>
+                      <span className="text-[11px] text-ink-secondary">
+                        Digunakan untuk menghitung jarak pengiriman &amp; titik jemput kurir.
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      isLoading={locatingStoreGps}
+                      onClick={handleUseStoreGps}
+                      leftIcon={<Crosshair className="w-3.5 h-3.5" />}
+                    >
+                      Ambil GPS Toko
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Kota / Kabupaten Toko
+                      </label>
+                      <input
+                        type="text"
+                        value={editStoreCity}
+                        onChange={(e) => setEditStoreCity(e.target.value)}
+                        placeholder="Jakarta Selatan"
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Provinsi
+                      </label>
+                      <input
+                        type="text"
+                        value={editStoreProvince}
+                        onChange={(e) => setEditStoreProvince(e.target.value)}
+                        placeholder="DKI Jakarta"
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                      Alamat Lengkap Penjemputan
+                    </label>
+                    <input
+                      type="text"
+                      value={editStoreAddress}
+                      onChange={(e) => setEditStoreAddress(e.target.value)}
+                      placeholder="Jl. Kemang Raya No. 88..."
+                      className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-600"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Latitude
+                      </label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        value={editStoreLat}
+                        onChange={(e) => setEditStoreLat(e.target.value)}
+                        placeholder="-6.2615"
+                        className="w-full p-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Longitude
+                      </label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        value={editStoreLng}
+                        onChange={(e) => setEditStoreLng(e.target.value)}
+                        placeholder="106.8106"
+                        className="w-full p-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-600"
+                      />
+                    </div>
+                  </div>
+
+                  {storeGpsAccuracy !== null && (
+                    <p className="text-[11px] text-emerald-700 font-semibold">
+                      Titik GPS terdeteksi dengan akurasi ±{storeGpsAccuracy}m. Jangan lupa klik Simpan Perubahan.
+                    </p>
+                  )}
                 </div>
 
                 <Button type="submit" variant="primary" size="sm" isLoading={savingStore}>
@@ -1760,6 +2009,22 @@ export const SellerDashboardPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={!!cancellingOrder}
+        onClose={() => setCancellingOrder(null)}
+        onConfirm={handleConfirmCancelOrder}
+        title="Batalkan Pesanan Pembeli?"
+        description={
+          cancellingOrder
+            ? `Pesanan ${cancellingOrder.seller_order_number} akan dibatalkan dan pembeli menerima notifikasi pembatalan.`
+            : ''
+        }
+        confirmText="Ya, Batalkan Pesanan"
+        cancelText="Kembali"
+        tone="danger"
+        isLoading={cancellingOrderBusy}
+      />
     </SellerLayout>
   );
 };

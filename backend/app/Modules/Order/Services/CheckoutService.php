@@ -123,8 +123,9 @@ class CheckoutService
 
             // Create Child Seller Orders and Order Items
             foreach ($storeGroups as $storeId => $items) {
+                $storeShippingConfig = $shippingByStore->get($storeId) ?? [];
                 $storeSubtotal = $items->sum(fn ($i) => $i->variant->price_amount * $i->quantity);
-                $storeShipping = $shippingByStore->get($storeId)['shipping_amount'] ?? 0;
+                $storeShipping = $storeShippingConfig['shipping_amount'] ?? 0;
                 $sellerOrderNumber = 'SO-'.date('Ymd').'-'.strtoupper(Str::random(6));
 
                 $sellerOrder = SellerOrder::create([
@@ -134,6 +135,8 @@ class CheckoutService
                     'subtotal_amount' => $storeSubtotal,
                     'discount_amount' => 0,
                     'shipping_amount' => $storeShipping,
+                    'shipping_service_code' => $storeShippingConfig['shipping_service_code'] ?? 'reg',
+                    'buyer_notes' => $storeShippingConfig['buyer_notes'] ?? null,
                     'commission_amount' => 0,
                     'seller_status' => 'pending',
                 ]);

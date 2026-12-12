@@ -14,8 +14,10 @@ class Shipment extends Model
     use HasFactory;
 
     protected $fillable = [
+        'shipment_type',
         'seller_order_id',
         'courier_id',
+        'created_by',
         'shipping_provider_id',
         'shipping_service_id',
         'tracking_number',
@@ -24,13 +26,18 @@ class Shipment extends Model
         'destination_snapshot_json',
         'shipping_cost_amount',
         'buyer_shipping_amount',
+        'walk_in_payment_status',
         'provider_cost_amount',
         'weight_gram',
+        'package_notes',
         'assigned_at',
         'shipped_at',
         'delivered_at',
         'delivery_proof_note',
         'delivery_proof_image',
+        'courier_lat',
+        'courier_lng',
+        'courier_location_updated_at',
     ];
 
     protected function casts(): array
@@ -42,6 +49,9 @@ class Shipment extends Model
             'buyer_shipping_amount' => 'integer',
             'provider_cost_amount' => 'integer',
             'weight_gram' => 'integer',
+            'courier_lat' => 'float',
+            'courier_lng' => 'float',
+            'courier_location_updated_at' => 'datetime',
             'assigned_at' => 'datetime',
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',
@@ -71,5 +81,10 @@ class Shipment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(ShipmentTrackingEvent::class)->orderBy('event_at', 'asc');
+    }
+
+    public function trackingEvents(): HasMany
+    {
+        return $this->events();
     }
 }

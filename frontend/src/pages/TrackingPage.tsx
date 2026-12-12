@@ -220,10 +220,15 @@ export const TrackingPage: React.FC = () => {
             </h2>
             <CourierRouteMap
               originCity={(shipment as any).origin?.city || 'Jakarta'}
+              originLat={(shipment as any).origin?.latitude}
+              originLng={(shipment as any).origin?.longitude}
               destinationCity={(shipment as any).destination?.city || shipment.recipient_address}
               destinationAddress={(shipment as any).destination?.address_line || shipment.recipient_address}
               destinationLat={(shipment as any).destination?.latitude}
               destinationLng={(shipment as any).destination?.longitude}
+              courierLat={(shipment as any).courier_lat}
+              courierLng={(shipment as any).courier_lng}
+              courierLocationUpdatedAt={(shipment as any).courier_location_updated_at}
               recipientName={(shipment as any).destination?.recipient_name || shipment.recipient_name}
               status={shipment.status}
               trackingNumber={shipment.tracking_number}

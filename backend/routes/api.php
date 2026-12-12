@@ -198,9 +198,15 @@ Route::prefix('logistics')->middleware(['auth:sanctum', 'role:anterin_operator,c
     Route::get('/overview', [LogisticsController::class, 'overview']);
     Route::get('/shipments', [LogisticsController::class, 'shipments']);
     Route::post('/shipments/{id}/events', [LogisticsController::class, 'updateShipmentStatus']);
+    Route::post('/shipments/{id}/location', [LogisticsController::class, 'updateCourierLocation']);
     Route::post('/media/upload', [LogisticsController::class, 'uploadProof']);
+    Route::get('/tariffs', [LogisticsController::class, 'tariffs']);
 
     Route::post('/shipments/{id}/assign', [LogisticsController::class, 'assignCourier'])
+        ->middleware('role:anterin_operator,admin');
+    Route::post('/walk-in-shipments', [LogisticsController::class, 'createWalkInShipment'])
+        ->middleware('role:anterin_operator,admin');
+    Route::post('/tariff-proposals', [LogisticsController::class, 'proposeTariff'])
         ->middleware('role:anterin_operator,admin');
 });
 
@@ -235,4 +241,8 @@ Route::prefix('finance')->middleware(['auth:sanctum', 'role:finance,admin'])->gr
 
     Route::get('/reports', [FinanceReconciliationReportController::class, 'reports']);
     Route::get('/reports/export', [FinanceReconciliationReportController::class, 'exportReportsCsv']);
+
+    Route::get('/anterin-tariffs', [FinancePolicyController::class, 'anterinTariffs']);
+    Route::post('/anterin-tariffs/{id}/approve', [FinancePolicyController::class, 'approveAnterinTariff']);
+    Route::post('/anterin-tariffs/{id}/reject', [FinancePolicyController::class, 'rejectAnterinTariff']);
 });

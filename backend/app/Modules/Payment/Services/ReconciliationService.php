@@ -9,6 +9,7 @@ use App\Modules\Payment\Models\Payment;
 use App\Modules\Payment\Models\Reconciliation;
 use App\Modules\Seller\Models\Seller;
 use App\Modules\Seller\Models\SellerPayout;
+use App\Modules\Shipping\Models\Shipment;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class ReconciliationService
 
     private const PLATFORM_CASH_ENTRY_TYPES = [
         'payment_received',
+        'walk_in_shipping',
         'seller_payout',
         'refund',
         'adjustment',
@@ -40,10 +42,18 @@ class ReconciliationService
         $to = $end->copy()->endOfDay();
 
         // Include paid payments even if later transitioned to refunded, because paid_at records original cash receipt.
-        $expectedPaymentsTotal = (int) Payment::query()
+        $orderPaymentsTotal = (int) Payment::query()
             ->whereNotNull('paid_at')
             ->whereBetween('paid_at', [$from, $to])
             ->sum('amount');
+
+        $walkInShippingTotal = (int) Shipment::query()
+            ->where('shipment_type', 'walk_in')
+            ->where('walk_in_payment_status', 'paid')
+            ->whereBetween('created_at', [$from, $to])
+            ->sum('shipping_cost_amount');
+
+        $expectedPaymentsTotal = $orderPaymentsTotal + $walkInShippingTotal;
 
         $sellerPayoutsTotal = (int) SellerPayout::query()
             ->where('status', 'completed')

@@ -3,15 +3,21 @@
 namespace App\Modules\Payment\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auth\Models\UserNotification;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Payment\Models\CommissionRule;
 use App\Modules\Payment\Services\CommissionService;
 use App\Modules\Payment\Services\FinancialPolicyService;
 use App\Modules\Seller\Models\Store;
+use App\Modules\Shipping\Models\AnterinTariffProposal;
+use App\Modules\Shipping\Models\AnterinTariffRule;
+use App\Modules\Shipping\Models\ShippingService;
+use App\Modules\Shipping\Services\AnterInShippingProvider;
 use App\Traits\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class FinancePolicyController extends Controller
@@ -254,6 +260,157 @@ class FinancePolicyController extends Controller
             'effective_until' => $rule->effective_until?->toISOString(),
             'status' => $rule->status,
             'created_at' => $rule->created_at?->toISOString(),
+        ];
+    }
+
+    public function anterinTariffs(): JsonResponse
+    {
+        $dbRules = AnterinTariffRule::with('updater:id,name')->get()->keyBy('service_code');
+        $rules = collect(AnterInShippingProvider::DEFAULT_TARIFFS)->map(function ($default, $code) use ($dbRules) {
+            $rule = $dbRules->get($code);
+
+            return [
+                'service_code' => $code,
+                'service_name' => $rule?->service_name ?? $default['service_name'],
+                'base_fee' => (int) ($rule?->base_fee ?? $default['base_fee']),
+                'per_km_rate' => (int) ($rule?->per_km_rate ?? $default['per_km_rate']),
+                'per_kg_rate' => (int) ($rule?->per_kg_rate ?? $default['per_kg_rate']),
+                'min_fee' => (int) ($rule?->min_fee ?? $default['min_fee']),
+                'estimated_min_days' => (int) ($rule?->estimated_min_days ?? $default['estimated_min_days']),
+                'estimated_max_days' => (int) ($rule?->estimated_max_days ?? $default['estimated_max_days']),
+                'updated_by_name' => $rule?->updater?->name,
+                'updated_at' => $rule?->updated_at?->toISOString(),
+            ];
+        })->values();
+
+        $proposals = AnterinTariffProposal::with(['proposer:id,name', 'reviewer:id,name'])
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->latest()
+            ->limit(30)
+            ->get()
+            ->map(fn (AnterinTariffProposal $p) => $this->serializeTariffProposal($p));
+
+        return $this->successResponse([
+            'rules' => $rules,
+            'proposals' => $proposals,
+        ], 'Daftar tarif dan usulan AnterIn Express untuk persetujuan Finance');
+    }
+
+    public function approveAnterinTariff(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'review_note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $proposal = AnterinTariffProposal::findOrFail($id);
+        if ($proposal->status !== 'pending') {
+            return $this->errorResponse('Usulan tarif ini sudah diproses sebelumnya.', 422);
+        }
+
+        $updated = DB::transaction(function () use ($request, $validated, $proposal) {
+            $default = AnterInShippingProvider::DEFAULT_TARIFFS[$proposal->service_code];
+
+            AnterinTariffRule::updateOrCreate(
+                ['service_code' => $proposal->service_code],
+                [
+                    'service_name' => $default['service_name'],
+                    'base_fee' => $proposal->base_fee,
+                    'per_km_rate' => $proposal->per_km_rate,
+                    'per_kg_rate' => $proposal->per_kg_rate,
+                    'min_fee' => $proposal->min_fee,
+                    'estimated_min_days' => $proposal->estimated_min_days ?? $default['estimated_min_days'],
+                    'estimated_max_days' => $proposal->estimated_max_days ?? $default['estimated_max_days'],
+                    'is_active' => true,
+                    'updated_by' => $request->user()->id,
+                ]
+            );
+
+            ShippingService::where('service_code', $proposal->service_code)
+                ->whereHas('provider', fn ($q) => $q->where('code', 'anterin'))
+                ->update([
+                    'estimated_min_days' => $proposal->estimated_min_days ?? $default['estimated_min_days'],
+                    'estimated_max_days' => $proposal->estimated_max_days ?? $default['estimated_max_days'],
+                ]);
+
+            $proposal->update([
+                'status' => 'approved',
+                'reviewed_by' => $request->user()->id,
+                'review_note' => $validated['review_note'] ?? 'Disetujui oleh Finance',
+                'reviewed_at' => now(),
+            ]);
+
+            if ($proposal->proposed_by) {
+                UserNotification::notify(
+                    $proposal->proposed_by,
+                    'Usulan Tarif AnterIn Disetujui Finance',
+                    'Usulan tarif '.strtoupper($proposal->service_code).' telah disetujui dan langsung berlaku di seluruh simulasi & checkout.',
+                    '/logistics',
+                    'finance_policy'
+                );
+            }
+
+            return $proposal->fresh(['proposer:id,name', 'reviewer:id,name']);
+        });
+
+        return $this->successResponse(
+            $this->serializeTariffProposal($updated),
+            'Usulan tarif AnterIn Express disetujui dan langsung diterapkan.'
+        );
+    }
+
+    public function rejectAnterinTariff(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'review_note' => ['required', 'string', 'max:500'],
+        ]);
+
+        $proposal = AnterinTariffProposal::findOrFail($id);
+        if ($proposal->status !== 'pending') {
+            return $this->errorResponse('Usulan tarif ini sudah diproses sebelumnya.', 422);
+        }
+
+        $proposal->update([
+            'status' => 'rejected',
+            'reviewed_by' => $request->user()->id,
+            'review_note' => trim($validated['review_note']),
+            'reviewed_at' => now(),
+        ]);
+
+        if ($proposal->proposed_by) {
+            UserNotification::notify(
+                $proposal->proposed_by,
+                'Usulan Tarif AnterIn Ditolak Finance',
+                'Usulan tarif '.strtoupper($proposal->service_code).' ditolak. Catatan Finance: '.trim($validated['review_note']),
+                '/logistics',
+                'finance_policy'
+            );
+        }
+
+        return $this->successResponse(
+            $this->serializeTariffProposal($proposal->fresh(['proposer:id,name', 'reviewer:id,name'])),
+            'Usulan tarif AnterIn Express ditolak.'
+        );
+    }
+
+    private function serializeTariffProposal(AnterinTariffProposal $proposal): array
+    {
+        return [
+            'id' => $proposal->id,
+            'service_code' => $proposal->service_code,
+            'service_name' => AnterInShippingProvider::DEFAULT_TARIFFS[$proposal->service_code]['service_name'] ?? strtoupper($proposal->service_code),
+            'base_fee' => (int) $proposal->base_fee,
+            'per_km_rate' => (int) $proposal->per_km_rate,
+            'per_kg_rate' => (int) $proposal->per_kg_rate,
+            'min_fee' => (int) $proposal->min_fee,
+            'estimated_min_days' => $proposal->estimated_min_days !== null ? (int) $proposal->estimated_min_days : null,
+            'estimated_max_days' => $proposal->estimated_max_days !== null ? (int) $proposal->estimated_max_days : null,
+            'reason' => $proposal->reason,
+            'status' => $proposal->status,
+            'proposed_by_name' => $proposal->proposer?->name,
+            'reviewed_by_name' => $proposal->reviewer?->name,
+            'review_note' => $proposal->review_note,
+            'reviewed_at' => $proposal->reviewed_at?->toISOString(),
+            'created_at' => $proposal->created_at?->toISOString(),
         ];
     }
 }

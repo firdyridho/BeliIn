@@ -7,7 +7,16 @@ export const checkoutApi = {
     return res.data;
   },
 
-  async getRates(params: { store_id: number; destination_city: string; total_weight: number }) {
+  async getRates(params: {
+    store_id?: number;
+    origin_city?: string;
+    origin_lat?: number;
+    origin_lng?: number;
+    destination_city: string;
+    destination_lat?: number;
+    destination_lng?: number;
+    total_weight: number;
+  }) {
     const res = await apiClient.get<ApiResponse<ShippingServiceOption[]>>('/shipping/rates', { params });
     return res.data;
   },

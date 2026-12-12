@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Order\Models\SellerOrder;
 use App\Modules\Shipping\Http\Resources\ShipmentResource;
 use App\Modules\Shipping\Models\Shipment;
+use App\Modules\Shipping\Models\ShippingService;
 use App\Modules\Shipping\Services\ShippingManager;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -26,12 +27,23 @@ class ShipmentController extends Controller
             ->findOrFail($sellerOrderId);
 
         $request->validate([
-            'shipping_service_id' => ['required', 'exists:shipping_services,id'],
+            'shipping_service_id' => ['nullable', 'exists:shipping_services,id'],
+            'service_code' => ['nullable', 'string', 'max:50'],
         ]);
+
+        $serviceId = $request->input('shipping_service_id');
+        if (! $serviceId) {
+            $wantedCode = $request->input('service_code') ?: $sellerOrder->shipping_service_code ?: 'reg';
+            $service = ShippingService::whereHas('provider', fn ($q) => $q->where('code', 'anterin'))
+                ->where('service_code', $wantedCode)
+                ->first()
+                ?? ShippingService::where('is_active', true)->firstOrFail();
+            $serviceId = $service->id;
+        }
 
         $shipment = $this->shippingManager->createShipmentForOrder(
             sellerOrder: $sellerOrder,
-            shippingServiceId: (int) $request->input('shipping_service_id')
+            shippingServiceId: (int) $serviceId
         );
 
         return $this->successResponse([

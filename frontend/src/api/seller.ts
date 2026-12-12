@@ -64,7 +64,17 @@ export const sellerApi = {
     return res.data;
   },
 
-  async updateStore(data: { name?: string; description?: string; logo_path?: string; banner_path?: string }) {
+  async updateStore(data: {
+    name?: string;
+    description?: string;
+    logo_path?: string;
+    banner_path?: string;
+    city?: string;
+    province?: string;
+    address_line?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }) {
     const res = await apiClient.patch<ApiResponse<Store>>('/seller/store', data);
     return res.data;
   },

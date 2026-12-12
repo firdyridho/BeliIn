@@ -31,7 +31,7 @@ class OrderController extends Controller
             'sellerOrders.returnRequest',
             'sellerOrders.shipment.provider',
             'sellerOrders.shipment.service',
-            'sellerOrders.shipment.trackingEvents',
+            'sellerOrders.shipment.events',
             'payment',
         ])
             ->where('buyer_id', $request->user()->id)
@@ -63,7 +63,7 @@ class OrderController extends Controller
             'sellerOrders.returnRequest',
             'sellerOrders.shipment.provider',
             'sellerOrders.shipment.service',
-            'sellerOrders.shipment.trackingEvents',
+            'sellerOrders.shipment.events',
             'payment',
         ])
             ->where('buyer_id', $request->user()->id)
@@ -149,7 +149,7 @@ class OrderController extends Controller
             'items',
             'shipment.provider',
             'shipment.service',
-            'shipment.trackingEvents',
+            'shipment.events',
         ])
             ->where('store_id', $seller->store->id)
             ->latest()
@@ -178,19 +178,45 @@ class OrderController extends Controller
             return $this->errorResponse('Toko tidak ditemukan untuk akun ini', 404);
         }
 
-        $sellerOrder = SellerOrder::where('store_id', $seller->store->id)->findOrFail($id);
+        $sellerOrder = SellerOrder::with(['order', 'items', 'shipment'])
+            ->where('store_id', $seller->store->id)
+            ->findOrFail($id);
 
         $request->validate([
-            'status' => ['required', 'string', 'in:accepted,processing,completed,cancelled'],
+            'status' => ['required', 'string', 'in:accepted,processing,ready_to_ship,completed,cancelled'],
         ]);
+
+        $nextStatus = $request->input('status');
+
+        if ($nextStatus === 'cancelled') {
+            if (in_array($sellerOrder->seller_status, ['shipped', 'delivered', 'completed', 'cancelled', 'refunded'], true) || $sellerOrder->shipment) {
+                return $this->errorResponse('Pesanan yang sudah dikirim atau selesai tidak dapat dibatalkan oleh toko.', 422);
+            }
+
+            $sellerOrder->update([
+                'seller_status' => 'cancelled',
+                'cancelled_at' => now(),
+            ]);
+
+            if ($sellerOrder->order?->buyer_id) {
+                UserNotification::notify(
+                    $sellerOrder->order->buyer_id,
+                    'Pesanan Dibatalkan Toko',
+                    "Pesanan {$sellerOrder->seller_order_number} dibatalkan oleh penjual.",
+                    "/orders/{$sellerOrder->order_id}",
+                    'warning'
+                );
+            }
+
+            return $this->successResponse(new SellerOrderResource($sellerOrder->fresh()), 'Pesanan berhasil dibatalkan');
+        }
 
         $sellerOrder->update([
-            'seller_status' => $request->input('status'),
-            'accepted_at' => $request->input('status') === 'accepted' ? now() : $sellerOrder->accepted_at,
-            'completed_at' => $request->input('status') === 'completed' ? now() : $sellerOrder->completed_at,
-            'cancelled_at' => $request->input('status') === 'cancelled' ? now() : $sellerOrder->cancelled_at,
+            'seller_status' => $nextStatus,
+            'accepted_at' => $nextStatus === 'accepted' ? now() : $sellerOrder->accepted_at,
+            'completed_at' => $nextStatus === 'completed' ? now() : $sellerOrder->completed_at,
         ]);
 
-        return $this->successResponse(new SellerOrderResource($sellerOrder), 'Status pesanan berhasil diperbarui');
+        return $this->successResponse(new SellerOrderResource($sellerOrder->fresh()), 'Status pesanan berhasil diperbarui');
     }
 }

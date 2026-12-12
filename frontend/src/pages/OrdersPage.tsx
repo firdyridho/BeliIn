@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, Truck, ChevronRight, CreditCard, Search } from 'lucide-react';
+import { Package, Truck, ChevronRight, CreditCard, Search, Star } from 'lucide-react';
 import { ordersApi } from '../api/orders';
 import { useAuthStore } from '../store/authStore';
 import { Order } from '../types';
@@ -10,12 +10,37 @@ import { EmptyState, OrderCardSkeleton, cn } from '../components/ui';
 
 const ORDER_TABS = [
   { key: 'all', label: 'Semua' },
-  { key: 'pending', label: 'Menunggu Bayar' },
-  { key: 'paid', label: 'Sudah Bayar' },
+  { key: 'pending_payment', label: 'Menunggu Bayar' },
   { key: 'processing', label: 'Diproses' },
   { key: 'shipped', label: 'Dikirim' },
-  { key: 'delivered', label: 'Selesai' },
+  { key: 'completed', label: 'Selesai' },
+  { key: 'cancelled', label: 'Dibatalkan' },
 ];
+
+function matchesOrderTab(order: Order, tabKey: string): boolean {
+  if (tabKey === 'all') return true;
+  const sellerOrders = order.seller_orders || [];
+  const allCompleted =
+    sellerOrders.length > 0 &&
+    sellerOrders.every((so) => ['delivered', 'completed'].includes(so.status));
+  const isCompleted = ['completed', 'delivered'].includes(order.status) || allCompleted;
+  const hasShipped = sellerOrders.some((so) => ['shipped', 'delivered', 'completed'].includes(so.status));
+
+  switch (tabKey) {
+    case 'pending_payment':
+      return ['pending', 'pending_payment'].includes(order.status);
+    case 'processing':
+      return (order.status === 'processing' || order.status === 'paid') && !isCompleted && !hasShipped;
+    case 'shipped':
+      return !isCompleted && (order.status === 'shipped' || hasShipped);
+    case 'completed':
+      return isCompleted;
+    case 'cancelled':
+      return ['cancelled', 'refunded'].includes(order.status);
+    default:
+      return order.status === tabKey;
+  }
+}
 
 export const OrdersPage: React.FC = () => {
   const navigate = useNavigate();
@@ -46,9 +71,9 @@ export const OrdersPage: React.FC = () => {
   }, [isAuthenticated, navigate]);
 
   const tabCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: orders.length };
-    for (const o of orders) {
-      counts[o.status] = (counts[o.status] || 0) + 1;
+    const counts: Record<string, number> = {};
+    for (const tab of ORDER_TABS) {
+      counts[tab.key] = orders.filter((o) => matchesOrderTab(o, tab.key)).length;
     }
     return counts;
   }, [orders]);
@@ -56,7 +81,7 @@ export const OrdersPage: React.FC = () => {
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
-      if (activeTab !== 'all' && o.status !== activeTab) return false;
+      if (!matchesOrderTab(o, activeTab)) return false;
       if (!q) return true;
       const matchOrderNum = o.order_number.toLowerCase().includes(q);
       const matchSeller = o.seller_orders?.some(
@@ -261,6 +286,18 @@ export const OrdersPage: React.FC = () => {
                         <span>Bayar Sekarang</span>
                       </Link>
                     )}
+                    {matchesOrderTab(order, 'completed') &&
+                      order.seller_orders?.some((so) =>
+                        so.items?.some((it: any) => !it.review)
+                      ) && (
+                        <Link
+                          to={`/orders/${order.id}`}
+                          className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+                        >
+                          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                          <span>Beri Rating &amp; Ulasan</span>
+                        </Link>
+                      )}
                     <Link
                       to={`/orders/${order.id}`}
                       className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-ink-primary rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors"

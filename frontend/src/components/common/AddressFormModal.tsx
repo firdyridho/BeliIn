@@ -8,9 +8,11 @@ import {
   Loader2,
   CheckCircle2,
   Navigation,
+  AlertTriangle,
 } from 'lucide-react';
 import { authApi } from '../../api/auth';
 import { UserAddress } from '../../types';
+import { acquireAccuratePosition } from '../../utils/gps';
 import { Button, Modal, useToast } from '../ui';
 
 interface AddressFormModalProps {
@@ -137,6 +139,8 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
   const [searchResults, setSearchResults] = useState<NominatimResult[]>([]);
   const [searchingMap, setSearchingMap] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
+  const [gpsLowAccuracy, setGpsLowAccuracy] = useState(false);
   const [reverseBusy, setReverseBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -146,6 +150,8 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
   // Populate fields when modal opens
   useEffect(() => {
     if (!isOpen) return;
+    setGpsAccuracy(null);
+    setGpsLowAccuracy(false);
 
     if (editingAddress) {
       setRecipientName(editingAddress.recipient_name || editingAddress.receiver_name || '');
@@ -329,27 +335,26 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
     }
   };
 
-  const handleUseGps = () => {
-    if (!navigator.geolocation) {
-      toast.error('Browser Anda tidak mendukung fitur GPS / Geolocation.');
-      return;
-    }
+  const handleUseGps = async () => {
     setLocatingGps(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        moveMapTo(lat, lng, 17);
-        await applyReverseGeocode(lat, lng, true);
-        toast.success('Lokasi GPS berhasil ditemukan dan kolom alamat diisi otomatis.');
-        setLocatingGps(false);
-      },
-      () => {
-        toast.error('Izin lokasi ditolak atau GPS tidak aktif. Silakan pilih titik di peta.');
-        setLocatingGps(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+    try {
+      const fix = await acquireAccuratePosition({ targetAccuracyMeters: 35, maxWaitMs: 5500 });
+      setGpsAccuracy(fix.accuracy);
+      setGpsLowAccuracy(fix.isLowAccuracy);
+      moveMapTo(fix.lat, fix.lng, fix.isLowAccuracy ? 13 : 18);
+      await applyReverseGeocode(fix.lat, fix.lng, true);
+      if (fix.isLowAccuracy) {
+        toast.warning(
+          `Perangkat mendeteksi lokasi jaringan/IP (akurasi ±${fix.accuracy}m). Mohon geser pin biru ke titik tepat Anda.`
+        );
+      } else {
+        toast.success(`Lokasi GPS presisi ditemukan (±${fix.accuracy} meter) dan alamat diisi otomatis.`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengambil sinyal GPS. Silakan klik atau geser pin di peta.');
+    } finally {
+      setLocatingGps(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -488,11 +493,24 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
                 <span className="font-mono font-bold text-emerald-700 inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3" />
                   {latitude.toFixed(5)}, {longitude.toFixed(5)}
+                  {gpsAccuracy !== null && (
+                    <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-sans ${gpsLowAccuracy ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                      ±{gpsAccuracy}m
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span className="text-ink-muted">Pin peta opsional (default pusat kota)</span>
               )}
             </div>
+            {gpsLowAccuracy && (
+              <div className="px-3 py-1.5 bg-amber-50 border-t border-amber-200 flex items-center gap-2 text-[11px] text-amber-900">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>
+                  Perkiraan GPS saat ini berakurasi rendah (±{gpsAccuracy}m, biasanya karena jaringan Wi-Fi/ISP desktop). Ketik nama jalan di pencarian peta atau geser pin biru ke titik tepat Anda.
+                </span>
+              </div>
+            )}
           </div>
         </div>
 

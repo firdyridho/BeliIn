@@ -10,6 +10,14 @@ export interface CourierSummary {
   active_shipments_count: number;
 }
 
+export interface LogisticsServiceOption {
+  id: number;
+  service_code: string;
+  service_name: string;
+  estimated_min_days: number;
+  estimated_max_days: number;
+}
+
 export interface LogisticsOverviewResponse {
   summary: {
     pending_pickup: number;
@@ -17,10 +25,43 @@ export interface LogisticsOverviewResponse {
     out_for_delivery: number;
     delivered: number;
     unassigned: number;
+    walk_in_count?: number;
     total_shipments: number;
   };
   couriers: CourierSummary[];
+  services?: LogisticsServiceOption[];
   is_operator: boolean;
+}
+
+export interface AnterinTariffRule {
+  service_code: string;
+  service_name: string;
+  base_fee: number;
+  per_km_rate: number;
+  per_kg_rate: number;
+  min_fee: number;
+  estimated_min_days: number;
+  estimated_max_days: number;
+  updated_at?: string | null;
+}
+
+export interface AnterinTariffProposal {
+  id: number;
+  service_code: string;
+  service_name: string;
+  base_fee: number;
+  per_km_rate: number;
+  per_kg_rate: number;
+  min_fee: number;
+  estimated_min_days?: number | null;
+  estimated_max_days?: number | null;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  proposed_by_name?: string | null;
+  reviewed_by_name?: string | null;
+  review_note?: string | null;
+  reviewed_at?: string | null;
+  created_at?: string | null;
 }
 
 export const logisticsApi = {
@@ -29,7 +70,12 @@ export const logisticsApi = {
     return res.data;
   },
 
-  async getShipments(params?: { status?: string; courier_id?: string; q?: string }) {
+  async getShipments(params?: {
+    status?: string;
+    courier_id?: string;
+    shipment_type?: string;
+    q?: string;
+  }) {
     const res = await apiClient.get<ApiResponse<any[]>>('/logistics/shipments', { params });
     return res.data;
   },
@@ -49,10 +95,67 @@ export const logisticsApi = {
       description: string;
       delivery_proof_note?: string;
       delivery_proof_image?: string;
+      courier_lat?: number;
+      courier_lng?: number;
     }
   ) {
     const res = await apiClient.post<ApiResponse<any>>(
       `/logistics/shipments/${shipmentId}/events`,
+      data
+    );
+    return res.data;
+  },
+
+  async updateCourierLocation(shipmentId: number, courier_lat: number, courier_lng: number) {
+    const res = await apiClient.post<ApiResponse<any>>(
+      `/logistics/shipments/${shipmentId}/location`,
+      { courier_lat, courier_lng }
+    );
+    return res.data;
+  },
+
+  async createWalkInShipment(data: {
+    shipping_service_id: number;
+    sender_name: string;
+    sender_phone: string;
+    sender_city: string;
+    sender_address: string;
+    sender_lat?: number | null;
+    sender_lng?: number | null;
+    recipient_name: string;
+    recipient_phone: string;
+    recipient_city: string;
+    recipient_address: string;
+    recipient_lat?: number | null;
+    recipient_lng?: number | null;
+    weight_gram: number;
+    package_notes?: string;
+    is_paid?: boolean;
+    courier_id?: number | null;
+  }) {
+    const res = await apiClient.post<ApiResponse<any>>('/logistics/walk-in-shipments', data);
+    return res.data;
+  },
+
+  async getTariffs() {
+    const res = await apiClient.get<
+      ApiResponse<{ rules: AnterinTariffRule[]; proposals: AnterinTariffProposal[] }>
+    >('/logistics/tariffs');
+    return res.data;
+  },
+
+  async proposeTariff(data: {
+    service_code: 'reg' | 'sameday' | 'instant' | 'cargo';
+    base_fee: number;
+    per_km_rate: number;
+    per_kg_rate: number;
+    min_fee: number;
+    estimated_min_days?: number;
+    estimated_max_days?: number;
+    reason: string;
+  }) {
+    const res = await apiClient.post<ApiResponse<AnterinTariffProposal>>(
+      '/logistics/tariff-proposals',
       data
     );
     return res.data;

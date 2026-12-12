@@ -28,8 +28,14 @@ export const ordersApi = {
     return res.data;
   },
 
-  async shipSellerOrder(sellerOrderId: number, payload: { shipping_service_id: number; tracking_number?: string }) {
-    const res = await apiClient.post<ApiResponse<Shipment>>(`/seller/orders/${sellerOrderId}/ship`, payload);
+  async shipSellerOrder(
+    sellerOrderId: number,
+    payload: { shipping_service_id?: number; service_code?: string; tracking_number?: string }
+  ) {
+    const res = await apiClient.post<ApiResponse<{ shipment?: Shipment; tracking_number?: string }>>(
+      `/seller/orders/${sellerOrderId}/ship`,
+      payload
+    );
     return res.data;
   },
 };

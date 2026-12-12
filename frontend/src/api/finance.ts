@@ -189,6 +189,38 @@ export interface FinanceReportResponse {
   };
 }
 
+export interface FinanceAnterinTariffRule {
+  service_code: string;
+  service_name: string;
+  base_fee: number;
+  per_km_rate: number;
+  per_kg_rate: number;
+  min_fee: number;
+  estimated_min_days: number;
+  estimated_max_days: number;
+  updated_by_name?: string | null;
+  updated_at?: string | null;
+}
+
+export interface FinanceAnterinTariffProposal {
+  id: number;
+  service_code: string;
+  service_name: string;
+  base_fee: number;
+  per_km_rate: number;
+  per_kg_rate: number;
+  min_fee: number;
+  estimated_min_days?: number | null;
+  estimated_max_days?: number | null;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  proposed_by_name?: string | null;
+  reviewed_by_name?: string | null;
+  review_note?: string | null;
+  reviewed_at?: string | null;
+  created_at?: string | null;
+}
+
 export const financeApi = {
   getOverview: async () => {
     const res = await apiClient.get<ApiResponse<FinanceOverviewResponse>>('/finance/overview');
@@ -389,5 +421,28 @@ export const financeApi = {
       responseType: 'blob',
     });
     return res.data as Blob;
+  },
+
+  getAnterinTariffs: async () => {
+    const res = await apiClient.get<
+      ApiResponse<{ rules: FinanceAnterinTariffRule[]; proposals: FinanceAnterinTariffProposal[] }>
+    >('/finance/anterin-tariffs');
+    return res.data;
+  },
+
+  approveAnterinTariff: async (id: number, review_note?: string) => {
+    const res = await apiClient.post<ApiResponse<FinanceAnterinTariffProposal>>(
+      `/finance/anterin-tariffs/${id}/approve`,
+      { review_note }
+    );
+    return res.data;
+  },
+
+  rejectAnterinTariff: async (id: number, review_note: string) => {
+    const res = await apiClient.post<ApiResponse<FinanceAnterinTariffProposal>>(
+      `/finance/anterin-tariffs/${id}/reject`,
+      { review_note }
+    );
+    return res.data;
   },
 };

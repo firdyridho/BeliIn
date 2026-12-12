@@ -21,6 +21,11 @@ class Store extends Model
         'name',
         'slug',
         'description',
+        'city',
+        'province',
+        'address_line',
+        'latitude',
+        'longitude',
         'logo_path',
         'banner_path',
         'status',
@@ -31,6 +36,8 @@ class Store extends Model
     {
         return [
             'rating_summary' => 'float',
+            'latitude' => 'float',
+            'longitude' => 'float',
         ];
     }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,6 +9,9 @@ import {
   Percent,
   SlidersHorizontal,
   X,
+  Search,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { SellerFinanceResponse } from '../../types';
 import { sellerApi } from '../../api/seller';
@@ -27,7 +30,22 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
   onGoToCards,
 }) => {
   const toast = useToast();
-  const { summary, monthly_series, payout_accounts, recent_transactions } = finance;
+  const { summary, monthly_series, payout_accounts, payouts = [], recent_transactions } = finance;
+
+  const [txTypeFilter, setTxTypeFilter] = useState<'all' | 'sale' | 'payout' | 'adjustment'>('all');
+  const [txSearch, setTxSearch] = useState('');
+
+  const filteredTransactions = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    return recent_transactions.filter((tx) => {
+      if (txTypeFilter !== 'all' && tx.type !== txTypeFilter) return false;
+      if (!q) return true;
+      return (
+        tx.reference.toLowerCase().includes(q) ||
+        tx.title.toLowerCase().includes(q)
+      );
+    });
+  }, [recent_transactions, txTypeFilter, txSearch]);
 
   const policy = summary.policy ?? {
     commission_mode: 'global' as const,
@@ -367,21 +385,154 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
         </div>
       </div>
 
-      {/* Financial Transactions / Ledger Activity */}
+      {/* Payout History Panel */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-ink-primary">
-            Riwayat Keuntungan &amp; Pencairan Dana
-          </h3>
-          <span className="text-xs text-ink-secondary">
-            {recent_transactions.length} aktivitas terakhir
-          </span>
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-extrabold text-ink-primary">
+              Riwayat Penarikan Dana (Payout)
+            </h3>
+            <p className="text-[11px] text-ink-secondary">
+              Pantau status transfer dana ke kartu atau rekening toko beserta catatan tim Finance.
+            </p>
+          </div>
+          <span className="text-xs text-ink-secondary">{payouts.length} pengajuan</span>
         </div>
 
-        {recent_transactions.length === 0 ? (
+        {payouts.length === 0 ? (
+          <div className="p-6 text-center text-xs text-ink-secondary">
+            Belum ada riwayat penarikan dana. Klik tombol <strong>Tarik Keuntungan</strong> di atas untuk mengajukan pencairan.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-ink-secondary uppercase text-[10px] font-bold tracking-wider">
+                <tr>
+                  <th className="px-4 py-3">Referensi</th>
+                  <th className="px-4 py-3">Rekening Tujuan</th>
+                  <th className="px-4 py-3 text-right">Nominal</th>
+                  <th className="px-4 py-3 text-right">Biaya Admin</th>
+                  <th className="px-4 py-3 text-right">Dana Diterima</th>
+                  <th className="px-4 py-3">Status &amp; Catatan</th>
+                  <th className="px-4 py-3">Tanggal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payouts.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-4 py-3 font-mono text-[11px] font-bold text-ink-primary">
+                      {p.reference_number}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-ink-primary">
+                        {p.payout_account?.provider_name || 'Rekening Terdaftar'}
+                      </p>
+                      <p className="text-[11px] font-mono text-ink-secondary">
+                        {p.payout_account?.account_number_masked || '-'}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                      {formatRupiah(p.amount)}
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-500 tabular-nums">
+                      {p.fee_amount > 0 ? formatRupiah(p.fee_amount) : 'Gratis'}
+                    </td>
+                    <td className="px-4 py-3 text-right font-extrabold text-brand-700 tabular-nums">
+                      {formatRupiah(p.net_amount)}
+                    </td>
+                    <td className="px-4 py-3 space-y-1">
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase',
+                          p.status === 'completed'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : p.status === 'rejected'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-amber-50 text-amber-700'
+                        )}
+                      >
+                        {p.status === 'completed' ? (
+                          <CheckCircle2 className="w-3 h-3" />
+                        ) : p.status === 'rejected' ? (
+                          <XCircle className="w-3 h-3" />
+                        ) : (
+                          <Clock className="w-3 h-3" />
+                        )}
+                        <span>
+                          {p.status === 'completed'
+                            ? 'Cair / Berhasil'
+                            : p.status === 'rejected'
+                            ? 'Ditolak'
+                            : 'Menunggu Finance'}
+                        </span>
+                      </span>
+                      {p.notes && (
+                        <p className="text-[11px] text-ink-secondary max-w-xs leading-snug">
+                          {p.notes}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[11px] text-ink-secondary whitespace-nowrap">
+                      {p.processed_at ? formatDate(p.processed_at) : p.created_at ? formatDate(p.created_at) : '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Financial Transactions / Ledger Activity */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-extrabold text-ink-primary">
+              Riwayat Keuntungan &amp; Pencairan Dana
+            </h3>
+            <span className="text-[11px] text-ink-secondary">
+              {filteredTransactions.length} dari {recent_transactions.length} aktivitas tercatat
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
+              {[
+                { key: 'all' as const, label: 'Semua' },
+                { key: 'sale' as const, label: 'Penjualan' },
+                { key: 'payout' as const, label: 'Penarikan' },
+                { key: 'adjustment' as const, label: 'Penyesuaian' },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTxTypeFilter(t.key)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors',
+                    txTypeFilter === t.key
+                      ? 'bg-brand-50 text-brand-700 border-brand-200'
+                      : 'bg-white text-ink-secondary border-slate-200 hover:bg-slate-50'
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              <input
+                type="text"
+                value={txSearch}
+                onChange={(e) => setTxSearch(e.target.value)}
+                placeholder="Cari referensi..."
+                className="pl-8 pr-2.5 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-600"
+              />
+            </div>
+          </div>
+        </div>
+
+        {filteredTransactions.length === 0 ? (
           <div className="p-8 text-center text-xs text-ink-secondary">
-            Belum ada transaksi keuangan. Pesanan yang sudah dibayar pembeli akan langsung
-            tercatat di sini.
+            Tidak ada transaksi keuangan yang cocok dengan filter ini.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -398,7 +549,7 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {recent_transactions.map((tx) => {
+                {filteredTransactions.map((tx) => {
                   const isPayout = tx.type === 'payout';
                   const isAdjustment = tx.type === 'adjustment';
                   const isNegative = tx.net_amount < 0;

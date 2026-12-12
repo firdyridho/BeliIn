@@ -11,6 +11,7 @@ use App\Modules\Payment\Models\FinancialLedgerEntry;
 use App\Modules\Payment\Services\CommissionService;
 use App\Modules\Payment\Services\FinancialPolicyService;
 use App\Modules\Seller\Models\SellerPayout;
+use App\Modules\Shipping\Models\Shipment;
 use App\Traits\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -52,7 +53,10 @@ class FinanceDashboardController extends Controller
         $commissionFromSales = (int) $paidSellerOrders
             ->sum(fn (SellerOrder $so) => $this->commissionService->computeSellerOrderCommission($so));
         $payoutFeesCollected = (int) SellerPayout::where('status', 'completed')->sum('fee_amount');
-        $totalPlatformRevenue = $commissionFromSales + $serviceFeesCollected + $payoutFeesCollected;
+        $walkInShippingRevenue = (int) Shipment::where('shipment_type', 'walk_in')
+            ->where('walk_in_payment_status', 'paid')
+            ->sum('shipping_cost_amount');
+        $totalPlatformRevenue = $commissionFromSales + $serviceFeesCollected + $payoutFeesCollected + $walkInShippingRevenue;
 
         $totalSellerPayouts = (int) SellerPayout::where('status', 'completed')->sum('net_amount');
         $pendingPayoutsCount = SellerPayout::where('status', 'pending')->count();
@@ -61,7 +65,7 @@ class FinanceDashboardController extends Controller
         $pendingReturnsCount = ReturnRequest::whereIn('status', ['requested', 'seller_approved'])->count();
         $ledgerCount = FinancialLedgerEntry::count();
 
-        $netPlatformCash = max(0, $totalPaymentReceived - $totalSellerPayouts - $totalRefunded);
+        $netPlatformCash = max(0, $totalPaymentReceived + $walkInShippingRevenue - $totalSellerPayouts - $totalRefunded);
 
         // 6-month financial trend
         $monthlySeries = [];
@@ -94,6 +98,7 @@ class FinanceDashboardController extends Controller
                 'commission_from_sales' => $commissionFromSales,
                 'service_fees_collected' => $serviceFeesCollected,
                 'payout_fees_collected' => $payoutFeesCollected,
+                'walk_in_shipping_revenue' => $walkInShippingRevenue,
                 'total_platform_revenue' => $totalPlatformRevenue,
                 'total_seller_payouts' => $totalSellerPayouts,
                 'pending_payouts_count' => $pendingPayoutsCount,

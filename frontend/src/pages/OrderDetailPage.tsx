@@ -348,7 +348,12 @@ export const OrderDetailPage: React.FC = () => {
           <h3 className="text-sm font-bold text-ink-primary">Rincian Paket &amp; Pengiriman</h3>
 
           {order.seller_orders?.map((so) => {
-            const isDelivered = so.status === 'delivered' || so.status === 'completed';
+            const isDelivered =
+              so.status === 'delivered' ||
+              so.status === 'completed' ||
+              so.shipment?.status === 'delivered' ||
+              order.status === 'completed' ||
+              order.status === 'delivered';
             const returnReq = so.return_request;
             const returnStatusMeta = returnReq
               ? RETURN_STATUS_LABELS[returnReq.status] || {

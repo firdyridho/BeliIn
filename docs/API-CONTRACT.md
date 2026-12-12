@@ -567,19 +567,25 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `GET /seller/returns` (Seller Auth): daftar pengajuan retur yang masuk ke toko.
 - `POST /seller/returns/{id}/respond` (Seller Auth): tanggapi `{ decision: "approve"|"reject", seller_note? }`.
 
-### AnterIn Logistics Panel (`role:anterin_operator,courier,admin`)
-- `GET /logistics/overview`: ringkasan metrik pengiriman & daftar kurir aktif.
-- `GET /logistics/shipments`: daftar resi & pengiriman AnterIn.
+### AnterIn Logistics Panel (`role:anterin_operator,courier,admin`) & Dynamic Rates
+- `GET /shipping/rates` (Public): hitung ongkos kirim dinamis AnterIn Express berbasis rumus Haversine (`origin_city`/`origin_lat`/`origin_lng` atau `store_id` -> `destination_city`/`destination_lat`/`destination_lng`) + berat paket (`weight_gram` / `total_weight`) dari aturan aktif `anterin_tariff_rules`.
+- `GET /logistics/overview`: ringkasan metrik pengiriman (`walk_in_count`), daftar kurir aktif, serta layanan AnterIn aktif.
+- `GET /logistics/shipments`: daftar resi marketplace (`marketplace`) maupun loket umum (`walk_in`), mendukung filter `status`, `shipment_type`, `courier_id`, dan pencarian `q`.
+- `POST /logistics/walk-in-shipments` (`anterin_operator`/`admin`): buat pengiriman loket non-BeliIn (`sender_*`, `recipient_*`, koordinat GPS opsional, `shipping_service_id`, `weight_gram`, `is_paid`, `courier_id?`); otomatis menghitung tarif dinamis dan mencatat `walk_in_shipping` credit ke `financial_ledger_entries` bila `is_paid`.
 - `POST /logistics/shipments/{id}/assign` (`anterin_operator`/`admin`): tugaskan `{ courier_id }`.
 - `POST /logistics/media/upload`: upload foto bukti pengiriman.
-- `POST /logistics/shipments/{id}/events`: update status `{ event_code, location, description, delivery_proof_image?, delivery_proof_note? }`.
+- `POST /logistics/shipments/{id}/events`: update status `{ event_code, location, description, delivery_proof_image?, delivery_proof_note?, courier_lat?, courier_lng? }`.
+- `POST /logistics/shipments/{id}/location`: perbarui koordinat GPS live kurir `{ courier_lat, courier_lng }` + `courier_location_updated_at`.
+- `GET /logistics/tariffs`: daftar aturan tarif AnterIn aktif dan riwayat usulan perubahan tarif.
+- `POST /logistics/tariff-proposals` (`anterin_operator`/`admin`): ajukan usulan tarif baru `{ service_code, base_fee, per_km_rate, per_kg_rate, min_fee, estimated_min_days?, estimated_max_days?, reason }` dengan status `pending` untuk disetujui Finance.
 
 ### Platform Finance, Policies, Commissions, Reconciliation & Reports (`role:finance,admin`)
 - `GET /checkout/fee-policy` (Public): konfigurasi aktif biaya layanan pembeli (`buyer_service_fee_type`, `buyer_service_fee_value`, `buyer_service_fee_max`), `commission_mode`, dan `reservation_ttl_minutes`.
-- `GET /finance/overview`: ringkasan dana masuk, komisi aktual, biaya layanan, fee payout, payout seller, refund, saldo kas bersih, `commission_mode`, dan tren 6 bulan.
+- `GET /finance/overview`: ringkasan dana masuk, `walk_in_shipping_revenue`, komisi aktual, biaya layanan, fee payout, payout seller, refund, saldo kas bersih, `commission_mode`, dan tren 6 bulan.
 - `GET /finance/policies` & `PUT /finance/policies`: baca dan perbarui kebijakan keuangan (`commission_mode: "global"|"custom"`, `buyer_service_fee_*`, `seller_payout_fee_*`, `min_payout_amount`, `payout_auto_approve`, `reservation_ttl_minutes`).
+- `GET /finance/anterin-tariffs`, `POST /finance/anterin-tariffs/{id}/approve`, `POST /finance/anterin-tariffs/{id}/reject`: tinjau, setujui, atau tolak usulan tarif AnterIn Express dari Operator (tarif baru langsung aktif saat `approve`).
 - `GET /finance/commission-rules`, `POST /finance/commission-rules`, `PUT /finance/commission-rules/{id}`, `PATCH /finance/commission-rules/{id}/toggle`, `DELETE /finance/commission-rules/{id}`: kelola aturan komisi Global maupun Khusus (`category` / `store`) beserta `rate_basis_points`, `fixed_amount`, `priority`, dan rentang tanggal efektif.
-- `GET /finance/ledger`: buku besar keuangan (`payment_received`, `commission_fee`, `seller_payout`, `refund`, `adjustment`).
+- `GET /finance/ledger`: buku besar keuangan (`payment_received`, `walk_in_shipping`, `commission_fee`, `seller_payout`, `refund`, `adjustment`).
 - `GET /finance/payouts`, `GET /finance/payouts/{id}`, `POST /finance/payouts/{id}/approve`, `POST /finance/payouts/{id}/reject`: daftar, detail, serta persetujuan/penolakan payout seller berstatus `pending`.
 - `GET /finance/returns`, `GET /finance/returns/{id}`, `POST /finance/returns/{id}/resolve`: daftar, detail, dan penyelesaian retur `{ action: "refund"|"reject", finance_note? }` (mencatat entri debit refund idempoten di `financial_ledger_entries`).
 - `GET /finance/reconciliations`, `POST /finance/reconciliations/preview`, `POST /finance/reconciliations`, `GET /finance/reconciliations/{id}`: preview pencocokan kas periode (`payments` vs `ledger` vs `payouts` & `refunds`) dan simpan histori run rekonsiliasi.

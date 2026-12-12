@@ -21,6 +21,8 @@ class SellerOrder extends Model
         'subtotal_amount',
         'discount_amount',
         'shipping_amount',
+        'shipping_service_code',
+        'buyer_notes',
         'commission_amount',
         'seller_status',
         'accepted_at',

@@ -57,6 +57,10 @@ export interface Store {
   name: string;
   slug: string;
   city?: string;
+  province?: string;
+  address_line?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   description?: string;
   logo_path?: string | null;
   banner_path?: string | null;
@@ -236,6 +240,10 @@ export interface ShippingServiceOption {
   provider_name: string;
   etd: string;
   rate: number;
+  distance_km?: number;
+  origin_city?: string;
+  destination_city?: string;
+  weight_gram?: number;
 }
 
 export interface CheckoutStorePayload {
@@ -261,6 +269,8 @@ export type OrderStatus =
   | 'refunded';
 export type SellerOrderStatus =
   | 'pending'
+  | 'awaiting_payment'
+  | 'new'
   | 'accepted'
   | 'processing'
   | 'ready_to_ship'
@@ -338,12 +348,21 @@ export interface ShipmentTrackingEvent {
 
 export interface Shipment {
   id: number;
-  seller_order_id: number;
+  shipment_type?: 'marketplace' | 'walk_in' | string;
+  seller_order_id?: number | null;
   shipping_provider_id: number;
   shipping_service_id: number;
   tracking_number: string;
   status: ShipmentStatus;
   shipping_cost: number;
+  walk_in_payment_status?: string | null;
+  weight_gram?: number;
+  package_notes?: string | null;
+  origin?: Record<string, any> | null;
+  destination?: Record<string, any> | null;
+  courier_lat?: number | null;
+  courier_lng?: number | null;
+  courier_location_updated_at?: string | null;
   recipient_name: string;
   recipient_phone: string;
   recipient_address: string;
@@ -365,13 +384,16 @@ export interface Shipment {
 export interface SellerOrder {
   id: number;
   order_id: number;
+  order_number?: string;
   store_id: number;
   seller_order_number: string;
   subtotal_amount: number;
   shipping_cost: number;
+  shipping_service_code?: string | null;
   total_amount: number;
   status: SellerOrderStatus;
   buyer_notes?: string;
+  shipping_address?: Record<string, any> | null;
   store?: Store;
   items?: OrderItem[];
   shipment?: Shipment;

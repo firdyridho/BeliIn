@@ -6,9 +6,7 @@ use App\Modules\Order\Models\SellerOrder;
 use App\Modules\Shipping\Contracts\ShippingProviderInterface;
 use App\Modules\Shipping\Models\Shipment;
 use App\Modules\Shipping\Models\ShipmentTrackingEvent;
-use App\Modules\Shipping\Models\ShippingProvider;
 use App\Modules\Shipping\Models\ShippingService;
-use Exception;
 use Illuminate\Support\Facades\DB;
 
 class ShippingManager
@@ -21,14 +19,34 @@ class ShippingManager
         };
     }
 
-    public function calculateAllRates(string $originCity, string $destinationCity, int $weightGram): array
-    {
+    public function calculateAllRates(
+        string $originCity,
+        string $destinationCity,
+        int $weightGram,
+        ?float $originLat = null,
+        ?float $originLng = null,
+        ?float $destinationLat = null,
+        ?float $destinationLng = null
+    ): array {
         $services = ShippingService::with('provider')->where('is_active', true)->get();
         $rates = [];
 
         foreach ($services as $service) {
             $provider = $this->getProvider($service->provider->code);
-            $rates[] = $provider->calculateRate($originCity, $destinationCity, $weightGram, $service);
+            if ($provider instanceof AnterInShippingProvider) {
+                $rates[] = $provider->calculateRateWithCoords(
+                    $originCity,
+                    $destinationCity,
+                    $weightGram,
+                    $service,
+                    $originLat,
+                    $originLng,
+                    $destinationLat,
+                    $destinationLng
+                );
+            } else {
+                $rates[] = $provider->calculateRate($originCity, $destinationCity, $weightGram, $service);
+            }
         }
 
         return $rates;
@@ -41,20 +59,28 @@ class ShippingManager
                 return $sellerOrder->shipment;
             }
 
+            $sellerOrder->loadMissing(['store', 'order', 'items']);
             $service = ShippingService::with('provider')->findOrFail($shippingServiceId);
             $provider = $this->getProvider($service->provider->code);
             $shipmentData = $provider->createShipment($sellerOrder, $service);
 
             $parentOrder = $sellerOrder->order;
+            $store = $sellerOrder->store;
             $destination = $parentOrder->shipping_address_snapshot_json ?? [];
+            $originCity = $store?->city ?: 'Jakarta Selatan';
             $origin = [
-                'store_name' => $sellerOrder->store->name,
-                'city' => 'Jakarta Selatan', // Store operational default
+                'store_name' => $store?->name ?? 'Toko BeliIn',
+                'city' => $originCity,
+                'province' => $store?->province,
+                'address_line' => $store?->address_line,
+                'latitude' => $store?->latitude ? (float) $store->latitude : null,
+                'longitude' => $store?->longitude ? (float) $store->longitude : null,
             ];
 
-            $totalWeight = $sellerOrder->items->sum(fn ($item) => ($item->weight_snapshot_gram ?? 100) * $item->quantity);
+            $totalWeight = max(100, (int) $sellerOrder->items->sum(fn ($item) => ($item->weight_snapshot_gram ?? 250) * $item->quantity));
 
             $shipment = Shipment::create([
+                'shipment_type' => 'marketplace',
                 'seller_order_id' => $sellerOrder->id,
                 'shipping_provider_id' => $service->shipping_provider_id,
                 'shipping_service_id' => $service->id,
@@ -68,26 +94,30 @@ class ShippingManager
                 'weight_gram' => $totalWeight,
             ]);
 
-            // Create initial tracking event
             ShipmentTrackingEvent::create([
                 'shipment_id' => $shipment->id,
                 'event_code' => 'CREATED',
                 'event_description' => "Pengiriman dibuat dengan nomor resi {$shipment->tracking_number}. Menunggu penjemputan oleh kurir.",
-                'location' => $origin['city'],
+                'location' => $originCity,
                 'event_at' => now(),
                 'source' => 'system',
             ]);
 
-            // Advance seller order status: accepted -> ready_to_ship
             $sellerOrder->update(['seller_status' => 'ready_to_ship']);
 
             return $shipment;
         });
     }
 
-    public function addTrackingEvent(string $trackingNumber, string $eventCode, string $description, ?string $location = null): Shipment
-    {
-        return DB::transaction(function () use ($trackingNumber, $eventCode, $description, $location) {
+    public function addTrackingEvent(
+        string $trackingNumber,
+        string $eventCode,
+        string $description,
+        ?string $location = null,
+        ?float $courierLat = null,
+        ?float $courierLng = null
+    ): Shipment {
+        return DB::transaction(function () use ($trackingNumber, $eventCode, $description, $location, $courierLat, $courierLng) {
             $shipment = Shipment::with(['sellerOrder.order'])->where('tracking_number', $trackingNumber)->firstOrFail();
 
             ShipmentTrackingEvent::create([
@@ -108,29 +138,45 @@ class ShippingManager
                 'RETURNED' => 'returned',
             ];
 
+            $updateData = [];
+            if ($courierLat !== null && $courierLng !== null) {
+                $updateData['courier_lat'] = $courierLat;
+                $updateData['courier_lng'] = $courierLng;
+                $updateData['courier_location_updated_at'] = now();
+            }
+
             if (isset($statusMapping[$eventCode])) {
                 $newShipmentStatus = $statusMapping[$eventCode];
-                $updateData = ['status' => $newShipmentStatus];
+                $updateData['status'] = $newShipmentStatus;
 
                 if ($newShipmentStatus === 'picked_up') {
                     $updateData['shipped_at'] = now();
-                    $shipment->sellerOrder->update(['seller_status' => 'shipped', 'shipped_at' => now()]);
+                    if ($shipment->sellerOrder) {
+                        $shipment->sellerOrder->update(['seller_status' => 'shipped', 'shipped_at' => now()]);
+                    }
                 } elseif ($newShipmentStatus === 'delivered') {
                     $updateData['delivered_at'] = now();
-                    $shipment->sellerOrder->update(['seller_status' => 'delivered', 'completed_at' => now()]);
+                    if ($shipment->sellerOrder) {
+                        $shipment->sellerOrder->update(['seller_status' => 'delivered', 'completed_at' => now()]);
 
-                    // Check parent order completion: if all seller orders are delivered, complete the parent order
-                    $parentOrder = $shipment->sellerOrder->order;
-                    $pendingSellerOrders = $parentOrder->sellerOrders()->where('seller_status', '!=', 'delivered')->count();
-                    if ($pendingSellerOrders === 0) {
-                        $parentOrder->update(['order_status' => 'completed']);
+                        $parentOrder = $shipment->sellerOrder->order;
+                        if ($parentOrder) {
+                            $pendingSellerOrders = $parentOrder->sellerOrders()
+                                ->whereNotIn('seller_status', ['delivered', 'completed', 'cancelled', 'refunded'])
+                                ->count();
+                            if ($pendingSellerOrders === 0) {
+                                $parentOrder->update(['order_status' => 'completed']);
+                            }
+                        }
                     }
                 }
+            }
 
+            if (! empty($updateData)) {
                 $shipment->update($updateData);
             }
 
-            return $shipment->fresh(['events', 'provider', 'service', 'sellerOrder']);
+            return $shipment->fresh(['events', 'provider', 'service', 'courier', 'sellerOrder']);
         });
     }
 }

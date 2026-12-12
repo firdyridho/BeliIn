@@ -21,6 +21,7 @@ class CheckoutRequest extends FormRequest
             'store_shipping.*.store_id' => ['required', 'exists:stores,id'],
             'store_shipping.*.shipping_service_code' => ['required', 'string'],
             'store_shipping.*.shipping_amount' => ['required', 'integer', 'min:0'],
+            'store_shipping.*.buyer_notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:40'],
         ];
     }
@@ -39,6 +40,7 @@ class CheckoutRequest extends FormRequest
                     'store_id' => $s['store_id'] ?? null,
                     'shipping_service_code' => $s['service_code'] ?? $s['shipping_service_code'] ?? 'reg',
                     'shipping_amount' => $s['rate'] ?? $s['shipping_amount'] ?? 15000,
+                    'buyer_notes' => $s['buyer_notes'] ?? null,
                 ];
             }
             $merge['store_shipping'] = $storeShipping;

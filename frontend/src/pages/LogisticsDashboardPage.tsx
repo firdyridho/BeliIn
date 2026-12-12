@@ -14,15 +14,24 @@ import {
   ExternalLink,
   RefreshCw,
   Map as MapIcon,
+  Crosshair,
+  PackagePlus,
+  SlidersHorizontal,
+  Send,
+  Wallet,
 } from 'lucide-react';
 import {
   logisticsApi,
   CourierSummary,
   LogisticsOverviewResponse,
+  AnterinTariffRule,
+  AnterinTariffProposal,
 } from '../api/logistics';
+import { checkoutApi } from '../api/checkout';
 import { useAuthStore } from '../store/authStore';
 import { compressImageIfNeeded, resolveMediaUrl } from '../utils/media';
-import { formatDate } from '../utils/formatters';
+import { formatDate, formatRupiah } from '../utils/formatters';
+import { acquireAccuratePosition } from '../utils/gps';
 import { LogisticsLayout, LogisticsSection } from '../components/logistics/LogisticsLayout';
 import { CourierRouteMap } from '../components/logistics/CourierRouteMap';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -58,6 +67,7 @@ export const LogisticsDashboardPage: React.FC = () => {
   const [activeSection, setActiveSection] = useState<LogisticsSection>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [shipmentTypeFilter, setShipmentTypeFilter] = useState<'all' | 'marketplace' | 'walk_in'>('all');
   const [loading, setLoading] = useState(true);
 
   const [overview, setOverview] = useState<LogisticsOverviewResponse | null>(null);
@@ -68,15 +78,54 @@ export const LogisticsDashboardPage: React.FC = () => {
   const [selectedCourierId, setSelectedCourierId] = useState<number>(0);
   const [assigning, setAssigning] = useState(false);
 
-  // Update Status / Delivery Proof Modal
+  // Update Status / Delivery Proof Modal + Live GPS
   const [updateTarget, setUpdateTarget] = useState<any | null>(null);
   const [eventCode, setEventCode] = useState<EventCode>('PICKED_UP');
   const [location, setLocation] = useState('Hub Sortir AnterIn');
   const [description, setDescription] = useState('Paket telah dijemput dari toko penjual.');
   const [proofNote, setProofNote] = useState('');
   const [proofImage, setProofImage] = useState('');
+  const [statusCourierLat, setStatusCourierLat] = useState<string>('');
+  const [statusCourierLng, setStatusCourierLng] = useState<string>('');
+  const [locatingStatusGps, setLocatingStatusGps] = useState(false);
+  const [statusGpsAccuracy, setStatusGpsAccuracy] = useState<number | null>(null);
+  const [pingingGpsId, setPingingGpsId] = useState<number | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Walk-In Counter Shipping State (Operator only)
+  const [walkInServiceId, setWalkInServiceId] = useState<number>(0);
+  const [walkInSenderName, setWalkInSenderName] = useState('');
+  const [walkInSenderPhone, setWalkInSenderPhone] = useState('');
+  const [walkInSenderCity, setWalkInSenderCity] = useState('Jakarta Selatan');
+  const [walkInSenderAddress, setWalkInSenderAddress] = useState('');
+  const [walkInSenderLat, setWalkInSenderLat] = useState<string>('');
+  const [walkInSenderLng, setWalkInSenderLng] = useState<string>('');
+  const [locatingSenderGps, setLocatingSenderGps] = useState(false);
+  const [walkInRecipientName, setWalkInRecipientName] = useState('');
+  const [walkInRecipientPhone, setWalkInRecipientPhone] = useState('');
+  const [walkInRecipientCity, setWalkInRecipientCity] = useState('Bandung');
+  const [walkInRecipientAddress, setWalkInRecipientAddress] = useState('');
+  const [walkInRecipientLat, setWalkInRecipientLat] = useState<string>('');
+  const [walkInRecipientLng, setWalkInRecipientLng] = useState<string>('');
+  const [locatingRecipientGps, setLocatingRecipientGps] = useState(false);
+  const [walkInWeightGram, setWalkInWeightGram] = useState<number>(1000);
+  const [walkInNotes, setWalkInNotes] = useState('');
+  const [walkInIsPaid, setWalkInIsPaid] = useState(true);
+  const [walkInCourierId, setWalkInCourierId] = useState<string>('');
+  const [walkInQuote, setWalkInQuote] = useState<{ rate: number; distance_km?: number; etd?: string } | null>(null);
+  const [submittingWalkIn, setSubmittingWalkIn] = useState(false);
+
+  // Operator Tariff Governance State
+  const [tariffRules, setTariffRules] = useState<AnterinTariffRule[]>([]);
+  const [tariffProposals, setTariffProposals] = useState<AnterinTariffProposal[]>([]);
+  const [proposalServiceCode, setProposalServiceCode] = useState<'reg' | 'sameday' | 'instant' | 'cargo'>('reg');
+  const [proposalBaseFee, setProposalBaseFee] = useState<number>(8000);
+  const [proposalPerKm, setProposalPerKm] = useState<number>(450);
+  const [proposalPerKg, setProposalPerKg] = useState<number>(2500);
+  const [proposalMinFee, setProposalMinFee] = useState<number>(8000);
+  const [proposalReason, setProposalReason] = useState('');
+  const [submittingProposal, setSubmittingProposal] = useState(false);
 
   // Interactive Map Route Modal & Map Tab Selected Shipment
   const [mapModalTarget, setMapModalTarget] = useState<any | null>(null);
@@ -85,9 +134,10 @@ export const LogisticsDashboardPage: React.FC = () => {
   const loadLogisticsData = async () => {
     setLoading(true);
     try {
-      const [ovRes, shRes] = await Promise.allSettled([
+      const [ovRes, shRes, tariffRes] = await Promise.allSettled([
         logisticsApi.getOverview(),
         logisticsApi.getShipments(),
+        logisticsApi.getTariffs(),
       ]);
 
       if (ovRes.status === 'fulfilled' && ovRes.value.data) {
@@ -95,12 +145,27 @@ export const LogisticsDashboardPage: React.FC = () => {
         if (ovRes.value.data.couriers.length > 0 && selectedCourierId === 0) {
           setSelectedCourierId(ovRes.value.data.couriers[0].id);
         }
+        if (ovRes.value.data.services && ovRes.value.data.services.length > 0 && walkInServiceId === 0) {
+          setWalkInServiceId(ovRes.value.data.services[0].id);
+        }
       }
       if (shRes.status === 'fulfilled') {
         const list = shRes.value.data || [];
         setShipments(list);
         if (list.length > 0 && selectedMapShipmentId === null) {
           setSelectedMapShipmentId(list[0].id);
+        }
+      }
+      if (tariffRes.status === 'fulfilled' && tariffRes.value.data) {
+        const rules = tariffRes.value.data.rules || [];
+        setTariffRules(rules);
+        setTariffProposals(tariffRes.value.data.proposals || []);
+        const currentRule = rules.find((r) => r.service_code === proposalServiceCode) || rules[0];
+        if (currentRule && !proposalReason) {
+          setProposalBaseFee(currentRule.base_fee);
+          setProposalPerKm(currentRule.per_km_rate);
+          setProposalPerKg(currentRule.per_kg_rate);
+          setProposalMinFee(currentRule.min_fee);
         }
       }
     } finally {
@@ -163,6 +228,216 @@ export const LogisticsDashboardPage: React.FC = () => {
     );
     setProofNote(shipment.delivery_proof_note || '');
     setProofImage(shipment.delivery_proof_image || '');
+    setStatusCourierLat(shipment.courier_lat !== null && shipment.courier_lat !== undefined ? String(shipment.courier_lat) : '');
+    setStatusCourierLng(shipment.courier_lng !== null && shipment.courier_lng !== undefined ? String(shipment.courier_lng) : '');
+    setStatusGpsAccuracy(null);
+  };
+
+  const reverseCityAndAddress = async (lat: number, lng: number) => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&accept-language=id`
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const addr = data?.address || {};
+      const rawCity = addr.city || addr.town || addr.municipality || addr.county || addr.state_district || '';
+      const cleanCity = String(rawCity).replace(/^(Kota Administrasi|Kota|Kabupaten)\s+/i, '').trim();
+      const shortStreet = [addr.road, addr.suburb || addr.village, cleanCity].filter(Boolean).join(', ');
+      return {
+        city: cleanCity,
+        address: shortStreet || data.display_name || '',
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const handleCaptureStatusGps = async () => {
+    setLocatingStatusGps(true);
+    try {
+      const fix = await acquireAccuratePosition({ targetAccuracyMeters: 35, maxWaitMs: 5500 });
+      setStatusCourierLat(String(fix.lat));
+      setStatusCourierLng(String(fix.lng));
+      setStatusGpsAccuracy(fix.accuracy);
+      const rev = await reverseCityAndAddress(fix.lat, fix.lng);
+      if (rev?.address) setLocation(rev.address);
+      if (fix.isLowAccuracy) {
+        toast.warning(`GPS terdeteksi ±${fix.accuracy}m (sinyal jaringan). Pastikan titik & lokasi sudah benar.`);
+      } else {
+        toast.success(`Lokasi GPS kurir berhasil dikunci (±${fix.accuracy}m).`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal membaca GPS perangkat.');
+    } finally {
+      setLocatingStatusGps(false);
+    }
+  };
+
+  const handlePingLiveGps = async (shipment: any) => {
+    setPingingGpsId(shipment.id);
+    try {
+      const fix = await acquireAccuratePosition({ targetAccuracyMeters: 35, maxWaitMs: 5000 });
+      await logisticsApi.updateCourierLocation(shipment.id, fix.lat, fix.lng);
+      toast.success(`Posisi GPS kurir untuk ${shipment.tracking_number} diperbarui (±${fix.accuracy}m).`);
+      await loadLogisticsData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal mengirim koordinat GPS kurir.');
+    } finally {
+      setPingingGpsId(null);
+    }
+  };
+
+  const handleUseWalkInGps = async (target: 'sender' | 'recipient') => {
+    if (target === 'sender') setLocatingSenderGps(true);
+    else setLocatingRecipientGps(true);
+    try {
+      const fix = await acquireAccuratePosition({ targetAccuracyMeters: 35, maxWaitMs: 5500 });
+      const rev = await reverseCityAndAddress(fix.lat, fix.lng);
+      if (target === 'sender') {
+        setWalkInSenderLat(String(fix.lat));
+        setWalkInSenderLng(String(fix.lng));
+        if (rev?.city) setWalkInSenderCity(rev.city);
+        if (rev?.address) setWalkInSenderAddress(rev.address);
+      } else {
+        setWalkInRecipientLat(String(fix.lat));
+        setWalkInRecipientLng(String(fix.lng));
+        if (rev?.city) setWalkInRecipientCity(rev.city);
+        if (rev?.address) setWalkInRecipientAddress(rev.address);
+      }
+      toast.success(`Koordinat GPS ${target === 'sender' ? 'pengirim' : 'penerima'} berhasil diambil (±${fix.accuracy}m).`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal membaca GPS perangkat.');
+    } finally {
+      if (target === 'sender') setLocatingSenderGps(false);
+      else setLocatingRecipientGps(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection !== 'walkin') return;
+    const services = overview?.services || [];
+    const selectedService = services.find((s) => s.id === walkInServiceId) || services[0];
+    if (!selectedService || !walkInSenderCity.trim() || !walkInRecipientCity.trim()) return;
+
+    let active = true;
+    checkoutApi
+      .getRates({
+        origin_city: walkInSenderCity,
+        origin_lat: walkInSenderLat ? Number(walkInSenderLat) : undefined,
+        origin_lng: walkInSenderLng ? Number(walkInSenderLng) : undefined,
+        destination_city: walkInRecipientCity,
+        destination_lat: walkInRecipientLat ? Number(walkInRecipientLat) : undefined,
+        destination_lng: walkInRecipientLng ? Number(walkInRecipientLng) : undefined,
+        total_weight: Math.max(100, walkInWeightGram || 1000),
+      })
+      .then((res) => {
+        if (!active) return;
+        const match = (res.data || []).find((r) => r.service_code === selectedService.service_code) || res.data?.[0];
+        setWalkInQuote(match ? { rate: match.rate, distance_km: match.distance_km, etd: match.etd } : null);
+      })
+      .catch(() => {
+        if (active) setWalkInQuote(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    activeSection,
+    walkInServiceId,
+    walkInSenderCity,
+    walkInSenderLat,
+    walkInSenderLng,
+    walkInRecipientCity,
+    walkInRecipientLat,
+    walkInRecipientLng,
+    walkInWeightGram,
+    overview?.services,
+  ]);
+
+  const handleCreateWalkInShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const serviceId = walkInServiceId || overview?.services?.[0]?.id;
+    if (!serviceId) {
+      toast.error('Layanan AnterIn Express belum tersedia.');
+      return;
+    }
+    setSubmittingWalkIn(true);
+    try {
+      const res = await logisticsApi.createWalkInShipment({
+        shipping_service_id: serviceId,
+        sender_name: walkInSenderName.trim(),
+        sender_phone: walkInSenderPhone.trim(),
+        sender_city: walkInSenderCity.trim(),
+        sender_address: walkInSenderAddress.trim(),
+        sender_lat: walkInSenderLat ? Number(walkInSenderLat) : null,
+        sender_lng: walkInSenderLng ? Number(walkInSenderLng) : null,
+        recipient_name: walkInRecipientName.trim(),
+        recipient_phone: walkInRecipientPhone.trim(),
+        recipient_city: walkInRecipientCity.trim(),
+        recipient_address: walkInRecipientAddress.trim(),
+        recipient_lat: walkInRecipientLat ? Number(walkInRecipientLat) : null,
+        recipient_lng: walkInRecipientLng ? Number(walkInRecipientLng) : null,
+        weight_gram: Math.max(100, Number(walkInWeightGram) || 1000),
+        package_notes: walkInNotes.trim() || undefined,
+        is_paid: walkInIsPaid,
+        courier_id: walkInCourierId ? Number(walkInCourierId) : null,
+      });
+      toast.success(
+        `Resi Walk-In berhasil dibuat: ${res.data?.tracking_number || '-'} (${formatRupiah(res.data?.shipping_cost || 0)})`
+      );
+      setWalkInSenderName('');
+      setWalkInSenderPhone('');
+      setWalkInSenderAddress('');
+      setWalkInRecipientName('');
+      setWalkInRecipientPhone('');
+      setWalkInRecipientAddress('');
+      setWalkInNotes('');
+      await loadLogisticsData();
+      setActiveSection('shipments');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal membuat pengiriman walk-in.');
+    } finally {
+      setSubmittingWalkIn(false);
+    }
+  };
+
+  const handleSelectProposalService = (code: 'reg' | 'sameday' | 'instant' | 'cargo') => {
+    setProposalServiceCode(code);
+    const matched = tariffRules.find((r) => r.service_code === code);
+    if (matched) {
+      setProposalBaseFee(matched.base_fee);
+      setProposalPerKm(matched.per_km_rate);
+      setProposalPerKg(matched.per_kg_rate);
+      setProposalMinFee(matched.min_fee);
+    }
+  };
+
+  const handleSubmitTariffProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!proposalReason.trim()) {
+      toast.error('Isi alasan perubahan tarif untuk ditinjau tim Finance.');
+      return;
+    }
+    setSubmittingProposal(true);
+    try {
+      await logisticsApi.proposeTariff({
+        service_code: proposalServiceCode,
+        base_fee: Number(proposalBaseFee),
+        per_km_rate: Number(proposalPerKm),
+        per_kg_rate: Number(proposalPerKg),
+        min_fee: Number(proposalMinFee),
+        reason: proposalReason.trim(),
+      });
+      toast.success('Usulan perubahan tarif berhasil dikirim ke Finance untuk persetujuan.');
+      setProposalReason('');
+      await loadLogisticsData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengirim usulan tarif.');
+    } finally {
+      setSubmittingProposal(false);
+    }
   };
 
   const handleProofFileChange = async (file?: File) => {
@@ -187,14 +462,18 @@ export const LogisticsDashboardPage: React.FC = () => {
     if (!updateTarget) return;
     setUpdatingStatus(true);
     try {
+      const parsedLat = statusCourierLat.trim() !== '' ? Number(statusCourierLat) : undefined;
+      const parsedLng = statusCourierLng.trim() !== '' ? Number(statusCourierLng) : undefined;
       await logisticsApi.updateStatus(updateTarget.id, {
         event_code: eventCode,
         location: location.trim(),
         description: description.trim(),
         delivery_proof_note: proofNote.trim() || undefined,
         delivery_proof_image: proofImage || undefined,
+        courier_lat: parsedLat !== undefined && !Number.isNaN(parsedLat) ? parsedLat : undefined,
+        courier_lng: parsedLng !== undefined && !Number.isNaN(parsedLng) ? parsedLng : undefined,
       });
-      toast.success('Status pengiriman & riwayat tracking diperbarui.');
+      toast.success('Status pengiriman, koordinat GPS & riwayat tracking diperbarui.');
       setUpdateTarget(null);
       await loadLogisticsData();
     } catch (err: any) {
@@ -207,6 +486,8 @@ export const LogisticsDashboardPage: React.FC = () => {
   const filteredShipments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return shipments.filter((sh) => {
+      const matchType =
+        shipmentTypeFilter === 'all' || (sh.shipment_type || 'marketplace') === shipmentTypeFilter;
       const matchStatus =
         statusFilter === 'all' ||
         (statusFilter === 'unassigned' ? !sh.courier : sh.status === statusFilter);
@@ -215,10 +496,12 @@ export const LogisticsDashboardPage: React.FC = () => {
         (sh.tracking_number || '').toLowerCase().includes(q) ||
         (sh.seller_order_number || '').toLowerCase().includes(q) ||
         (sh.store_name || '').toLowerCase().includes(q) ||
-        (sh.destination?.recipient_name || '').toLowerCase().includes(q);
-      return matchStatus && matchSearch;
+        (sh.origin?.sender_name || '').toLowerCase().includes(q) ||
+        (sh.destination?.recipient_name || '').toLowerCase().includes(q) ||
+        (sh.destination?.city || '').toLowerCase().includes(q);
+      return matchType && matchStatus && matchSearch;
     });
-  }, [shipments, statusFilter, searchQuery]);
+  }, [shipments, shipmentTypeFilter, statusFilter, searchQuery]);
 
   if (!hasAccess && !loading) {
     return (
@@ -348,40 +631,77 @@ export const LogisticsDashboardPage: React.FC = () => {
             <div className="space-y-4 mt-4">
               {activeSection === 'shipments' && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-                    {[
-                      { key: 'all', label: 'Semua' },
-                      ...(isOperator ? [{ key: 'unassigned', label: 'Belum Ditugaskan' }] : []),
-                      { key: 'pending_pickup', label: 'Menunggu Pickup' },
-                      { key: 'picked_up', label: 'Dijemput' },
-                      { key: 'in_transit', label: 'Transit' },
-                      { key: 'out_for_delivery', label: 'Sedang Diantar' },
-                      { key: 'delivered', label: 'Terkirim' },
-                    ].map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        onClick={() => setStatusFilter(chip.key)}
-                        className={cn(
-                          'px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors',
-                          statusFilter === chip.key
-                            ? 'bg-rose-600 text-white border-rose-600'
-                            : 'bg-white text-ink-secondary border-slate-200 hover:bg-slate-50'
-                        )}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                      {[
+                        { key: 'all', label: 'Semua' },
+                        ...(isOperator ? [{ key: 'unassigned', label: 'Belum Ditugaskan' }] : []),
+                        { key: 'pending_pickup', label: 'Menunggu Pickup' },
+                        { key: 'picked_up', label: 'Dijemput' },
+                        { key: 'in_transit', label: 'Transit' },
+                        { key: 'out_for_delivery', label: 'Sedang Diantar' },
+                        { key: 'delivered', label: 'Terkirim' },
+                      ].map((chip) => (
+                        <button
+                          key={chip.key}
+                          type="button"
+                          onClick={() => setStatusFilter(chip.key)}
+                          className={cn(
+                            'px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors',
+                            statusFilter === chip.key
+                              ? 'bg-rose-600 text-white border-rose-600'
+                              : 'bg-white text-ink-secondary border-slate-200 hover:bg-slate-50'
+                          )}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+                      {[
+                        { key: 'all' as const, label: 'Semua Tipe' },
+                        { key: 'marketplace' as const, label: 'Order BeliIn' },
+                        { key: 'walk_in' as const, label: 'Loket Walk-In' },
+                      ].map((t) => (
+                        <button
+                          key={t.key}
+                          type="button"
+                          onClick={() => setShipmentTypeFilter(t.key)}
+                          className={cn(
+                            'px-2.5 py-1 rounded-lg transition-colors',
+                            shipmentTypeFilter === t.key
+                              ? 'bg-white text-ink-primary shadow-2xs font-bold'
+                              : 'text-ink-secondary hover:text-ink-primary'
+                          )}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={loadLogisticsData}
-                    leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                  >
-                    Refresh
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    {isOperator && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => setActiveSection('walkin')}
+                        leftIcon={<PackagePlus className="w-3.5 h-3.5" />}
+                        className="bg-rose-600 hover:bg-rose-700"
+                      >
+                        Kirim Paket Loket
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={loadLogisticsData}
+                      leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                    >
+                      Refresh
+                    </Button>
+                  </div>
                 </div>
               )}
 
@@ -412,6 +732,15 @@ export const LogisticsDashboardPage: React.FC = () => {
                               {sh.tracking_number}
                             </span>
                             <StatusBadge type="shipment" status={sh.status} size="sm" />
+                            {sh.shipment_type === 'walk_in' ? (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase">
+                                Walk-In Loket
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 text-[10px] font-bold uppercase">
+                                Order BeliIn
+                              </span>
+                            )}
                             {sh.service_name && (
                               <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
                                 {sh.service_name}
@@ -419,8 +748,20 @@ export const LogisticsDashboardPage: React.FC = () => {
                             )}
                           </div>
                           <p className="text-[11px] text-ink-secondary">
-                            Order Toko: <strong className="font-mono">{sh.seller_order_number || '-'}</strong> •{' '}
+                            {sh.shipment_type === 'walk_in' ? (
+                              <>
+                                Ongkir Loket: <strong className="text-ink-primary">{formatRupiah(sh.shipping_cost || 0)}</strong>{' '}
+                                ({sh.walk_in_payment_status === 'paid' ? 'Lunas ke Kas Finance' : 'Belum Bayar'}) •{' '}
+                              </>
+                            ) : (
+                              <>
+                                Order Toko: <strong className="font-mono">{sh.seller_order_number || '-'}</strong> •{' '}
+                              </>
+                            )}
                             Berat: <strong>{sh.weight_gram}g</strong>
+                            {sh.courier_lat !== null && sh.courier_lat !== undefined && (
+                              <> • <span className="text-emerald-700 font-semibold">GPS Kurir Live ({Number(sh.courier_lat).toFixed(4)}, {Number(sh.courier_lng).toFixed(4)})</span></>
+                            )}
                           </p>
                         </div>
 
@@ -502,6 +843,15 @@ export const LogisticsDashboardPage: React.FC = () => {
                           <Button
                             variant="outline"
                             size="sm"
+                            isLoading={pingingGpsId === sh.id}
+                            onClick={() => handlePingLiveGps(sh)}
+                            leftIcon={<Crosshair className="w-3.5 h-3.5 text-emerald-600" />}
+                          >
+                            Kirim GPS Saya
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => setMapModalTarget(sh)}
                             leftIcon={<MapIcon className="w-3.5 h-3.5 text-brand-600" />}
                           >
@@ -532,6 +882,470 @@ export const LogisticsDashboardPage: React.FC = () => {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ================= WALK-IN COUNTER SHIPPING (OPERATOR) ================= */}
+          {activeSection === 'walkin' && isOperator && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-7 shadow-card space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+                <div>
+                  <h2 className="text-base font-extrabold text-ink-primary flex items-center gap-2">
+                    <PackagePlus className="w-5 h-5 text-rose-600" />
+                    <span>Input Paket Loket AnterIn Express (Walk-In Non-BeliIn)</span>
+                  </h2>
+                  <p className="text-xs text-ink-secondary mt-1">
+                    Layani pelanggan umum yang datang langsung mengirim paket dari kantor/hub AnterIn. Ongkir otomatis dihitung berdasarkan jarak + berat dan masuk ke pembukuan Finance.
+                  </p>
+                </div>
+                {walkInQuote && (
+                  <div className="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-right">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block">
+                      Estimasi Tarif AnterIn ({walkInQuote.distance_km ?? '-'} km)
+                    </span>
+                    <span className="text-lg font-black text-rose-700 tabular-nums">
+                      {formatRupiah(walkInQuote.rate)}
+                    </span>
+                    <span className="text-[10px] text-rose-800 block">{walkInQuote.etd}</span>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleCreateWalkInShipment} className="space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Sender Column */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+                        1. Data Pengirim
+                      </h3>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        isLoading={locatingSenderGps}
+                        onClick={() => handleUseWalkInGps('sender')}
+                        leftIcon={<Crosshair className="w-3.5 h-3.5" />}
+                      >
+                        Ambil GPS Loket/Pengirim
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        required
+                        value={walkInSenderName}
+                        onChange={(e) => setWalkInSenderName(e.target.value)}
+                        placeholder="Nama pengirim *"
+                        className="p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                      />
+                      <input
+                        type="tel"
+                        required
+                        value={walkInSenderPhone}
+                        onChange={(e) => setWalkInSenderPhone(e.target.value)}
+                        placeholder="No. HP pengirim *"
+                        className="p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={walkInSenderCity}
+                      onChange={(e) => setWalkInSenderCity(e.target.value)}
+                      placeholder="Kota asal (Contoh: Jakarta Selatan) *"
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                    />
+                    <textarea
+                      rows={2}
+                      required
+                      value={walkInSenderAddress}
+                      onChange={(e) => setWalkInSenderAddress(e.target.value)}
+                      placeholder="Alamat lengkap asal / loket *"
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        step="0.000001"
+                        value={walkInSenderLat}
+                        onChange={(e) => setWalkInSenderLat(e.target.value)}
+                        placeholder="Lat asal (opsional)"
+                        className="p-2 text-[11px] font-mono rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="number"
+                        step="0.000001"
+                        value={walkInSenderLng}
+                        onChange={(e) => setWalkInSenderLng(e.target.value)}
+                        placeholder="Lng asal (opsional)"
+                        className="p-2 text-[11px] font-mono rounded-xl border border-slate-200 bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Recipient Column */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+                        2. Data Penerima
+                      </h3>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        isLoading={locatingRecipientGps}
+                        onClick={() => handleUseWalkInGps('recipient')}
+                        leftIcon={<Crosshair className="w-3.5 h-3.5" />}
+                      >
+                        Ambil GPS Penerima
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        required
+                        value={walkInRecipientName}
+                        onChange={(e) => setWalkInRecipientName(e.target.value)}
+                        placeholder="Nama penerima *"
+                        className="p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                      />
+                      <input
+                        type="tel"
+                        required
+                        value={walkInRecipientPhone}
+                        onChange={(e) => setWalkInRecipientPhone(e.target.value)}
+                        placeholder="No. HP penerima *"
+                        className="p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={walkInRecipientCity}
+                      onChange={(e) => setWalkInRecipientCity(e.target.value)}
+                      placeholder="Kota tujuan (Contoh: Bandung / Surabaya) *"
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                    />
+                    <textarea
+                      rows={2}
+                      required
+                      value={walkInRecipientAddress}
+                      onChange={(e) => setWalkInRecipientAddress(e.target.value)}
+                      placeholder="Alamat lengkap penerima *"
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-rose-600"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        step="0.000001"
+                        value={walkInRecipientLat}
+                        onChange={(e) => setWalkInRecipientLat(e.target.value)}
+                        placeholder="Lat tujuan (opsional)"
+                        className="p-2 text-[11px] font-mono rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="number"
+                        step="0.000001"
+                        value={walkInRecipientLng}
+                        onChange={(e) => setWalkInRecipientLng(e.target.value)}
+                        placeholder="Lng tujuan (opsional)"
+                        className="p-2 text-[11px] font-mono rounded-xl border border-slate-200 bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Service, Weight, Courier & Payment */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="text-xs font-semibold text-ink-primary block mb-1">
+                      Layanan AnterIn *
+                    </label>
+                    <select
+                      value={walkInServiceId}
+                      onChange={(e) => setWalkInServiceId(Number(e.target.value))}
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-rose-600"
+                    >
+                      {(overview?.services || []).map((svc) => (
+                        <option key={svc.id} value={svc.id}>
+                          {svc.service_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-ink-primary block mb-1">
+                      Berat Paket (gram) *
+                    </label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={100000}
+                      step={100}
+                      required
+                      value={walkInWeightGram}
+                      onChange={(e) => setWalkInWeightGram(Number(e.target.value) || 500)}
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-rose-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-ink-primary block mb-1">
+                      Langsung Tugaskan Kurir (Opsional)
+                    </label>
+                    <select
+                      value={walkInCourierId}
+                      onChange={(e) => setWalkInCourierId(e.target.value)}
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-rose-600"
+                    >
+                      <option value="">Tugaskan Nanti</option>
+                      {overview?.couriers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.active_shipments_count} aktif)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-ink-primary block mb-1">
+                      Isi / Catatan Paket
+                    </label>
+                    <input
+                      type="text"
+                      value={walkInNotes}
+                      onChange={(e) => setWalkInNotes(e.target.value)}
+                      placeholder="Dokumen, pecah belah, dll."
+                      className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-rose-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-primary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={walkInIsPaid}
+                      onChange={(e) => setWalkInIsPaid(e.target.checked)}
+                      className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                    />
+                    <Wallet className="w-4 h-4 text-emerald-600" />
+                    <span>Ongkir sudah dibayar tunai/QRIS di loket (otomatis catat kas Finance)</span>
+                  </label>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    isLoading={submittingWalkIn}
+                    leftIcon={<PackagePlus className="w-4 h-4" />}
+                    className="bg-rose-600 hover:bg-rose-700"
+                  >
+                    Terbitkan Resi Walk-In
+                  </Button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* ================= OPERATOR TARIFF GOVERNANCE ================= */}
+          {activeSection === 'tariffs' && isOperator && (
+            <div className="space-y-6">
+              {/* Active Tariffs */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
+                <div>
+                  <h2 className="text-base font-extrabold text-ink-primary flex items-center gap-2">
+                    <SlidersHorizontal className="w-4 h-4 text-rose-600" />
+                    <span>Tarif Resmi AnterIn Express Saat Ini (Jarak + Berat)</span>
+                  </h2>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    Rumus: Biaya Dasar + (Jarak Haversine km × Tarif/km) + ((kg − 1) × Tarif/kg tambahan), minimal sesuai Min. Ongkir.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {tariffRules.map((rule) => (
+                    <div
+                      key={rule.service_code}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <strong className="text-ink-primary">{rule.service_name}</strong>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-mono font-bold uppercase">
+                          {rule.service_code}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-ink-secondary">Base: <strong className="text-ink-primary">{formatRupiah(rule.base_fee)}</strong></p>
+                      <p className="text-[11px] text-ink-secondary">Per km: <strong className="text-ink-primary">{formatRupiah(rule.per_km_rate)}/km</strong></p>
+                      <p className="text-[11px] text-ink-secondary">Per kg: <strong className="text-ink-primary">{formatRupiah(rule.per_kg_rate)}/kg</strong></p>
+                      <p className="text-[11px] text-ink-secondary">Min: <strong className="text-emerald-700">{formatRupiah(rule.min_fee)}</strong></p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Propose Tariff Form */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
+                <div>
+                  <h3 className="text-sm font-extrabold text-ink-primary">
+                    Ajukan Perubahan Tarif ke Tim Finance
+                  </h3>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    Sesuai kebijakan tata kelola, perubahan tarif simulasi dan ongkos kirim dari Operator harus mendapat persetujuan tim Finance sebelum berlaku.
+                  </p>
+                </div>
+
+                <form onSubmit={handleSubmitTariffProposal} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Layanan
+                      </label>
+                      <select
+                        value={proposalServiceCode}
+                        onChange={(e) => handleSelectProposalService(e.target.value as any)}
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-slate-50 font-semibold"
+                      >
+                        <option value="reg">AnterIn Regular (reg)</option>
+                        <option value="sameday">AnterIn Same Day (sameday)</option>
+                        <option value="instant">AnterIn Instant (instant)</option>
+                        <option value="cargo">AnterIn Cargo (cargo)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Biaya Dasar (Rp)
+                      </label>
+                      <input
+                        type="number"
+                        min={1000}
+                        step={500}
+                        required
+                        value={proposalBaseFee}
+                        onChange={(e) => setProposalBaseFee(Number(e.target.value) || 0)}
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-slate-50 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Tarif per km (Rp)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={50}
+                        required
+                        value={proposalPerKm}
+                        onChange={(e) => setProposalPerKm(Number(e.target.value) || 0)}
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-slate-50 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Tarif per kg (Rp)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        required
+                        value={proposalPerKg}
+                        onChange={(e) => setProposalPerKg(Number(e.target.value) || 0)}
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-slate-50 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-ink-primary block mb-1">
+                        Minimum Ongkir (Rp)
+                      </label>
+                      <input
+                        type="number"
+                        min={1000}
+                        step={500}
+                        required
+                        value={proposalMinFee}
+                        onChange={(e) => setProposalMinFee(Number(e.target.value) || 0)}
+                        className="w-full p-2 text-xs rounded-xl border border-slate-200 bg-slate-50 tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={proposalReason}
+                      onChange={(e) => setProposalReason(e.target.value)}
+                      placeholder="Alasan penyesuaian tarif (misal: Kenaikan tarif tol & operasional kurir antar kota)..."
+                      className="flex-1 p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-rose-600"
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      isLoading={submittingProposal}
+                      leftIcon={<Send className="w-3.5 h-3.5" />}
+                      className="bg-rose-600 hover:bg-rose-700 shrink-0"
+                    >
+                      Kirim Usulan ke Finance
+                    </Button>
+                  </div>
+                </form>
+              </div>
+
+              {/* Proposal History */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-card">
+                <div className="px-5 py-4 border-b border-slate-100">
+                  <h3 className="text-sm font-extrabold text-ink-primary">
+                    Riwayat Usulan Tarif &amp; Status Persetujuan Finance
+                  </h3>
+                </div>
+                {tariffProposals.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-ink-secondary">
+                    Belum ada usulan perubahan tarif yang diajukan.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {tariffProposals.map((p) => (
+                      <div key={p.id} className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <strong className="text-ink-primary">{p.service_name}</strong>
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase',
+                                p.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : p.status === 'rejected'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              )}
+                            >
+                              {p.status === 'approved'
+                                ? 'Disetujui Finance'
+                                : p.status === 'rejected'
+                                ? 'Ditolak'
+                                : 'Menunggu Finance'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-ink-secondary">
+                            Base {formatRupiah(p.base_fee)} • {formatRupiah(p.per_km_rate)}/km •{' '}
+                            {formatRupiah(p.per_kg_rate)}/kg • Min {formatRupiah(p.min_fee)}
+                          </p>
+                          <p className="text-[11px] text-ink-primary">Alasan: {p.reason}</p>
+                          {p.review_note && (
+                            <p className="text-[11px] text-slate-600">
+                              Catatan {p.reviewed_by_name || 'Finance'}: <strong>{p.review_note}</strong>
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-ink-secondary">
+                          {p.created_at ? formatDate(p.created_at) : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -607,6 +1421,8 @@ export const LogisticsDashboardPage: React.FC = () => {
 
                           <CourierRouteMap
                             originCity={activeSh.origin?.city}
+                            originLat={activeSh.origin?.latitude}
+                            originLng={activeSh.origin?.longitude}
                             destinationCity={activeSh.destination?.city}
                             destinationAddress={
                               activeSh.destination?.address_line ||
@@ -614,6 +1430,9 @@ export const LogisticsDashboardPage: React.FC = () => {
                             }
                             destinationLat={activeSh.destination?.latitude}
                             destinationLng={activeSh.destination?.longitude}
+                            courierLat={activeSh.courier_lat}
+                            courierLng={activeSh.courier_lng}
+                            courierLocationUpdatedAt={activeSh.courier_location_updated_at}
                             recipientName={
                               activeSh.destination?.recipient_name ||
                               activeSh.destination?.receiver_name
@@ -761,9 +1580,21 @@ export const LogisticsDashboardPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ink-primary block mb-1">
-              Lokasi Saat Ini <span className="text-rose-500">*</span>
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="text-xs font-semibold text-ink-primary">
+                Lokasi Saat Ini <span className="text-rose-500">*</span>
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                isLoading={locatingStatusGps}
+                onClick={handleCaptureStatusGps}
+                leftIcon={<Crosshair className="w-3.5 h-3.5" />}
+              >
+                Ambil GPS Lokasi Sekarang
+              </Button>
+            </div>
             <input
               type="text"
               required
@@ -771,6 +1602,12 @@ export const LogisticsDashboardPage: React.FC = () => {
               onChange={(e) => setLocation(e.target.value)}
               className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-rose-600"
             />
+            {statusCourierLat && statusCourierLng && (
+              <p className="text-[11px] font-mono text-emerald-700 mt-1">
+                GPS terekam: {statusCourierLat}, {statusCourierLng}
+                {statusGpsAccuracy !== null ? ` (±${statusGpsAccuracy}m)` : ''}
+              </p>
+            )}
           </div>
 
           <div>
@@ -869,6 +1706,8 @@ export const LogisticsDashboardPage: React.FC = () => {
         {mapModalTarget && (
           <CourierRouteMap
             originCity={mapModalTarget.origin?.city}
+            originLat={mapModalTarget.origin?.latitude}
+            originLng={mapModalTarget.origin?.longitude}
             destinationCity={mapModalTarget.destination?.city}
             destinationAddress={
               mapModalTarget.destination?.address_line ||
@@ -876,6 +1715,9 @@ export const LogisticsDashboardPage: React.FC = () => {
             }
             destinationLat={mapModalTarget.destination?.latitude}
             destinationLng={mapModalTarget.destination?.longitude}
+            courierLat={mapModalTarget.courier_lat}
+            courierLng={mapModalTarget.courier_lng}
+            courierLocationUpdatedAt={mapModalTarget.courier_location_updated_at}
             recipientName={
               mapModalTarget.destination?.recipient_name ||
               mapModalTarget.destination?.receiver_name

@@ -123,11 +123,15 @@ export const CheckoutPage: React.FC = () => {
           const res = await checkoutApi.getRates({
             store_id: storeId,
             destination_city: destinationCity,
+            destination_lat: activeAddr?.latitude ?? undefined,
+            destination_lng: activeAddr?.longitude ?? undefined,
             total_weight: group.totalWeight || 500,
           });
           ratesMap[storeId] = res.data || [];
           if (res.data && res.data.length > 0) {
-            const anterinOpt = res.data.find((o) => o.service_code.includes('ANTERIN'));
+            const anterinOpt = res.data.find(
+              (o) => o.service_code === 'reg' || o.provider_name?.toLowerCase().includes('anterin')
+            );
             serviceDefaults[storeId] = anterinOpt
               ? anterinOpt.service_code
               : res.data[0].service_code;
@@ -455,7 +459,9 @@ export const CheckoutPage: React.FC = () => {
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {rates.map((rateOpt) => {
-                          const isAnterIn = rateOpt.service_code.includes('ANTERIN');
+                          const isAnterIn =
+                            rateOpt.provider_name?.toLowerCase().includes('anterin') ||
+                            rateOpt.service_code.includes('ANTERIN');
                           const isChecked = selectedServiceCode === rateOpt.service_code;
 
                           return (
@@ -493,6 +499,7 @@ export const CheckoutPage: React.FC = () => {
                                   </div>
                                   <span className="text-[11px] text-ink-secondary">
                                     Estimasi: {rateOpt.etd}
+                                    {rateOpt.distance_km !== undefined ? ` • ${rateOpt.distance_km} km` : ''}
                                   </span>
                                 </div>
                               </div>

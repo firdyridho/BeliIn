@@ -88,10 +88,15 @@ function createPinIcon(color: string, label: string) {
 
 interface CourierRouteMapProps {
   originCity?: string | null;
+  originLat?: number | null;
+  originLng?: number | null;
   destinationCity?: string | null;
   destinationAddress?: string | null;
   destinationLat?: number | null;
   destinationLng?: number | null;
+  courierLat?: number | null;
+  courierLng?: number | null;
+  courierLocationUpdatedAt?: string | null;
   recipientName?: string | null;
   status?: string;
   trackingNumber?: string;
@@ -101,10 +106,15 @@ interface CourierRouteMapProps {
 
 export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
   originCity,
+  originLat,
+  originLng,
   destinationCity,
   destinationAddress,
   destinationLat,
   destinationLng,
+  courierLat,
+  courierLng,
+  courierLocationUpdatedAt,
   recipientName,
   status = 'pending_pickup',
   trackingNumber,
@@ -116,7 +126,23 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
   const toast = useToast();
   const [tileError, setTileError] = useState(false);
 
-  const origin = useMemo(() => resolveCityCoords(originCity || 'Jakarta Pusat', 0), [originCity]);
+  const origin = useMemo(() => {
+    if (
+      originLat !== undefined &&
+      originLat !== null &&
+      originLng !== undefined &&
+      originLng !== null &&
+      !Number.isNaN(Number(originLat)) &&
+      !Number.isNaN(Number(originLng))
+    ) {
+      return {
+        lat: Number(originLat),
+        lng: Number(originLng),
+        label: originCity || 'Titik Asal',
+      };
+    }
+    return resolveCityCoords(originCity || 'Jakarta Pusat', 0);
+  }, [originCity, originLat, originLng]);
   const destination = useMemo(() => {
     if (
       destinationLat !== undefined &&
@@ -151,7 +177,23 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
     }
   }, [status]);
 
+  const hasLiveCourierGps =
+    courierLat !== undefined &&
+    courierLat !== null &&
+    courierLng !== undefined &&
+    courierLng !== null &&
+    !Number.isNaN(Number(courierLat)) &&
+    !Number.isNaN(Number(courierLng));
+
   const courierCoords: Coordinates = useMemo(() => {
+    if (hasLiveCourierGps) {
+      return {
+        lat: Number(courierLat),
+        lng: Number(courierLng),
+        label: 'GPS Kurir Live',
+      };
+    }
+
     // Slightly offset destination if same city so route polyline is visible
     const targetLat =
       Math.abs(destination.lat - origin.lat) < 0.01 ? destination.lat + 0.04 : destination.lat;
@@ -161,9 +203,9 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
     return {
       lat: origin.lat + (targetLat - origin.lat) * progressRatio,
       lng: origin.lng + (targetLng - origin.lng) * progressRatio,
-      label: 'Posisi Kurir AnterIn',
+      label: 'Posisi Estimasi Kurir AnterIn',
     };
-  }, [origin, destination, progressRatio]);
+  }, [hasLiveCourierGps, courierLat, courierLng, origin, destination, progressRatio]);
 
   const effectiveDest: Coordinates = useMemo(() => {
     if (Math.abs(destination.lat - origin.lat) < 0.01 && Math.abs(destination.lng - origin.lng) < 0.01) {
@@ -305,6 +347,17 @@ export const CourierRouteMap: React.FC<CourierRouteMapProps> = ({
 
       <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
         <div ref={containerRef} className={`w-full ${heightClass} z-0`} />
+        {hasLiveCourierGps && (
+          <div className="absolute top-2.5 left-2.5 z-[400] bg-emerald-600/95 text-white backdrop-blur-xs px-2.5 py-1 rounded-lg shadow-xs text-[10px] font-bold inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            <span>
+              Live GPS Kurir
+              {courierLocationUpdatedAt
+                ? ` • ${new Date(courierLocationUpdatedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
+                : ''}
+            </span>
+          </div>
+        )}
         {trackingNumber && (
           <div className="absolute top-2.5 right-2.5 z-[400] bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-slate-200 shadow-xs text-[10px] font-mono font-bold text-ink-primary">
             {trackingNumber}

@@ -13,6 +13,7 @@ import {
   Minus,
   Plus,
   MapPin,
+  Crosshair,
   Star,
   MessageSquare,
   FileText,
@@ -26,6 +27,7 @@ import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { Product, ProductVariant, ShippingServiceOption } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
+import { acquireAccuratePosition } from '../utils/gps';
 import { resolveMediaUrl } from '../utils/media';
 import { useWishlist } from '../utils/wishlist';
 import { BrandLogo } from '../components/common/BrandLogo';
@@ -34,10 +36,25 @@ import { Button, Modal, Skeleton, useToast, cn } from '../components/ui';
 const ESTIMATOR_CITIES = [
   'Jakarta Selatan',
   'Jakarta Pusat',
+  'Jakarta Barat',
+  'Jakarta Timur',
+  'Jakarta Utara',
+  'Bogor',
+  'Depok',
+  'Tangerang',
+  'Bekasi',
   'Bandung',
-  'Surabaya',
+  'Semarang',
   'Yogyakarta',
+  'Solo',
+  'Surabaya',
+  'Malang',
+  'Denpasar',
+  'Palembang',
+  'Pekanbaru',
   'Medan',
+  'Makassar',
+  'Balikpapan',
 ];
 
 export const ProductDetailPage: React.FC = () => {
@@ -57,7 +74,9 @@ export const ProductDetailPage: React.FC = () => {
   const [addingToCart, setAddingToCart] = useState(false);
 
   // Interactive Shipping Estimator
-  const [estCity, setEstCity] = useState('Jakarta Selatan');
+  const [estCity, setEstCity] = useState('Bandung');
+  const [estCoords, setEstCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [estGpsBusy, setEstGpsBusy] = useState(false);
   const [estRates, setEstRates] = useState<ShippingServiceOption[]>([]);
   const [loadingRates, setLoadingRates] = useState(false);
   const [reviewsData, setReviewsData] = useState<ProductReviewsResponse | null>(null);
@@ -109,7 +128,12 @@ export const ProductDetailPage: React.FC = () => {
     loadProduct();
   }, [idOrSlug]);
 
-  // Fetch shipping preview when store & city are available
+  const estWeightGram = Math.max(
+    100,
+    ((selectedVariant as any)?.weight_grams || (product as any)?.weight_gram || 500) * quantity
+  );
+
+  // Fetch shipping preview when store, city, weight, or GPS coords change
   useEffect(() => {
     const storeId = product?.store?.id || (product as any)?.store_id;
     if (!storeId) return;
@@ -120,7 +144,9 @@ export const ProductDetailPage: React.FC = () => {
       .getRates({
         store_id: storeId,
         destination_city: estCity,
-        total_weight: Math.max(250, ((product as any)?.weight_gram || 500) * quantity),
+        destination_lat: estCoords?.lat,
+        destination_lng: estCoords?.lng,
+        total_weight: estWeightGram,
       })
       .then((res) => {
         if (active) setEstRates(res.data || []);
@@ -135,7 +161,20 @@ export const ProductDetailPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [product, estCity, quantity]);
+  }, [product, estCity, estCoords, estWeightGram]);
+
+  const handleUseEstimatorGps = async () => {
+    setEstGpsBusy(true);
+    try {
+      const fix = await acquireAccuratePosition({ targetAccuracyMeters: 50, maxWaitMs: 4500 });
+      setEstCoords({ lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy });
+      toast.success(`Ongkir dihitung akurat dari titik GPS Anda (±${fix.accuracy}m).`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal membaca lokasi GPS Anda.');
+    } finally {
+      setEstGpsBusy(false);
+    }
+  };
 
   const handleAddToCart = async (goToCart = false) => {
     if (!isAuthenticated) {
@@ -551,24 +590,48 @@ export const ProductDetailPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <BrandLogo brand="anterin" heightClass="h-5" />
-                <span className="text-xs font-bold text-anterin-900">
-                  Simulasi Ongkos Kirim AnterIn Express
-                </span>
+                <div>
+                  <span className="text-xs font-bold text-anterin-900 block">
+                    Simulasi Ongkos Kirim AnterIn Express
+                  </span>
+                  <span className="text-[10px] text-anterin-800">
+                    Asal:{' '}
+                    <strong>{estRates[0]?.origin_city || product.store?.city || 'Jakarta Selatan'}</strong>
+                    {estRates[0]?.distance_km !== undefined && (
+                      <> • Jarak: <strong>±{estRates[0].distance_km} km</strong></>
+                    )}
+                    {' '}• Berat: <strong>{estWeightGram.toLocaleString('id-ID')}g</strong>
+                  </span>
+                </div>
               </div>
-              <div className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-anterin-200 text-[11px]">
-                <MapPin className="w-3 h-3 text-anterin-600" />
-                <select
-                  value={estCity}
-                  onChange={(e) => setEstCity(e.target.value)}
-                  aria-label="Kota tujuan estimasi ongkir"
-                  className="bg-transparent font-semibold text-ink-primary focus:outline-none cursor-pointer"
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-anterin-200 text-[11px]">
+                  <MapPin className="w-3 h-3 text-anterin-600" />
+                  <select
+                    value={estCity}
+                    onChange={(e) => {
+                      setEstCity(e.target.value);
+                      setEstCoords(null);
+                    }}
+                    aria-label="Kota tujuan estimasi ongkir"
+                    className="bg-transparent font-semibold text-ink-primary focus:outline-none cursor-pointer"
+                  >
+                    {ESTIMATOR_CITIES.map((city) => (
+                      <option key={city} value={city}>
+                        Ke {city}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleUseEstimatorGps}
+                  disabled={estGpsBusy}
+                  className="inline-flex items-center gap-1 bg-white hover:bg-anterin-100/70 px-2.5 py-1 rounded-lg border border-anterin-200 text-[11px] font-semibold text-anterin-800 transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  {ESTIMATOR_CITIES.map((city) => (
-                    <option key={city} value={city}>
-                      Ke {city}
-                    </option>
-                  ))}
-                </select>
+                  <Crosshair className="w-3 h-3 text-anterin-600" />
+                  <span>{estGpsBusy ? 'Mencari GPS...' : estCoords ? `GPS ±${estCoords.accuracy}m` : 'GPS Saya'}</span>
+                </button>
               </div>
             </div>
 
@@ -586,7 +649,10 @@ export const ProductDetailPage: React.FC = () => {
                   >
                     <div>
                       <p className="font-bold text-ink-primary">{rate.service_name}</p>
-                      <p className="text-[10px] text-ink-secondary">Estimasi {rate.etd}</p>
+                      <p className="text-[10px] text-ink-secondary">
+                        Estimasi {rate.etd}
+                        {rate.distance_km !== undefined ? ` • ${rate.distance_km} km` : ''}
+                      </p>
                     </div>
                     <span className="font-extrabold text-anterin-700">
                       {formatRupiah(rate.rate)}
