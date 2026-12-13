@@ -64,13 +64,48 @@ Frontend berjalan di `http://localhost:5173`.
 
 ---
 
-## 🛠️ Fitur Utama
+## 🎥 Video Presentasi Tugas Akhir
 
-- **Multi-Seller Cart & Split Checkout**: Pembeli dapat memesan dari berbagai toko dalam satu transaksi dengan snapshot harga, promo, dan ongkir terisolasi.
-- **Atomic Stock Reservation**: Reservasi stok berbasis row-locking dan idempotensi untuk mencegah overselling.
-- **Idempotent Payment & Ledger**: Integrasi webhook pembayaran dengan signature verification dan pencatatan double-entry ledger.
-- **AnterIn Logistics Integration**: Perhitungan tarif real-time, fulfillment pengiriman, dan pelacakan status bertahap.
-- **Modern Responsive UI**: Pengalaman belanja bebas slop dengan filter katalog cepat, drawer keranjang responsif, dan pelacakan pesanan visual.
+- **Link Video YouTube (Unlisted):** `[Tempelkan Link YouTube Presentasi Di Sini]`
+- **Durasi:** Maksimal 40 menit (Panduan & naskah lengkap tersedia di [docs/SCRIPT-PRESENTASI-VIDEO.md](docs/SCRIPT-PRESENTASI-VIDEO.md)).
+- **Laporan Tugas Akhir:** Tersedia di [docs/LAPORAN-TUGAS-AKHIR.md](docs/LAPORAN-TUGAS-AKHIR.md).
+
+---
+
+## 🛠️ Fitur Utama & Implementasi Laravel
+
+- **Multi-Seller Cart & Split Checkout**: Pembeli dapat memesan dari berbagai toko dalam satu transaksi dengan snapshot harga, diskon aktif, promo voucher, dan ongkir terisolasi per toko.
+- **Atomic Stock Reservation**: Reservasi stok berbasis row-locking (`InventoryService`) untuk mencegah overselling.
+- **Payment Gateway Midtrans Snap & COD**: Integrasi Midtrans Snap (`enabled_payments`: QRIS, VA Bank, E-Wallet, Kartu Kredit) dengan verifikasi webhook SHA-512 idempoten, serta opsi **COD (Bayar di Tempat)** yang otomatis lunas & tercatat ke ledger saat paket `DELIVERED`.
+- **AnterIn Express Logistics**: Kalkulasi ongkos kirim berbasis jarak & berat (dapat dikonfigurasi Operator & disetujui Finance), tracking resi bertahap, walk-in shipment, serta koordinat GPS kurir.
+- **Promosi, Banner, Flash Deal & Iklan Seller**: Admin mengelola Banner Homepage & Event Flash Deal (dengan live countdown timer); Seller mengelola diskon produk (searchable multi-picker) & banner iklan toko.
+- **Realtime Chat, Help Center & Komunikasi Internal**: Chat Buyer ↔ Seller dan Help Center ↔ Moderator dengan centang 1/2/biru & indikator mengetik, serta panel **Pesan Manajemen** antar-role (1 arah pengumuman / 2 arah balasan).
+- **Finance Governance, Return 4-Tahap & Invoice PDF**: Aturan komisi Global/Per-Toko/Per-Kategori, rekonsiliasi ledger, alur retur 4 tahap (Buyer → Moderator → Seller → Finance), dan cetak/download **Invoice Penarikan Dana Seller**.
+- **Pengujian Otomatis (PHPUnit):** `71` test suite terverifikasi (`php artisan test`).
+
+### Catatan Tambahan Menjalankan Project
+
+1. Pastikan **PHP >= 8.2**, **Composer**, dan **Node.js >= 18** terpasang.
+2. Kedua file `.env.example` sudah tersedia di `backend/.env.example` dan `frontend/.env.example`.
+3. Jika memakai MySQL/PostgreSQL, sesuaikan `DB_*` di `backend/.env`, lalu jalankan:
+   ```bash
+   cd backend
+   composer install
+   cp .env.example .env
+   php artisan key:generate
+   php artisan migrate --seed
+   php artisan storage:link
+   php artisan test
+   php artisan serve
+   ```
+4. Untuk frontend:
+   ```bash
+   cd frontend
+   npm install
+   cp .env.example .env
+   npm run build
+   npm run dev
+   ```
 
 ---
 
