@@ -11,6 +11,11 @@ import {
   Store,
   Ticket,
   X,
+  Wallet,
+  QrCode,
+  Building2,
+  CreditCard,
+  Banknote,
 } from 'lucide-react';
 import { authApi } from '../api/auth';
 import { checkoutApi } from '../api/checkout';
@@ -36,6 +41,9 @@ export const CheckoutPage: React.FC = () => {
   const [loadingRates, setLoadingRates] = useState(false);
   const [selectedServices, setSelectedServices] = useState<Record<number, string>>({});
   const [storeNotes, setStoreNotes] = useState<Record<number, string>>({});
+  const [paymentMethod, setPaymentMethod] = useState<
+    'cod' | 'midtrans_qris' | 'midtrans_va' | 'midtrans_ewallet' | 'midtrans_card'
+  >('midtrans_qris');
 
   const [availableVouchers, setAvailableVouchers] = useState<VoucherItem[]>([]);
   const [voucherCodeInput, setVoucherCodeInput] = useState('');
@@ -130,11 +138,13 @@ export const CheckoutPage: React.FC = () => {
           ratesMap[storeId] = res.data || [];
           if (res.data && res.data.length > 0) {
             const anterinOpt = res.data.find(
-              (o) => o.service_code === 'reg' || o.provider_name?.toLowerCase().includes('anterin')
+              (o) =>
+                (o.provider_code === 'anterin' && o.service_code === 'reg') ||
+                o.provider_name?.toLowerCase().includes('anterin')
             );
-            serviceDefaults[storeId] = anterinOpt
-              ? anterinOpt.service_code
-              : res.data[0].service_code;
+            const picked = anterinOpt || res.data[0];
+            serviceDefaults[storeId] =
+              picked.rate_key || `${picked.provider_code || 'anterin'}:${picked.service_code}`;
           }
         } catch (err) {
           console.error(`Failed to get rates for store ${storeId}`, err);
@@ -159,12 +169,15 @@ export const CheckoutPage: React.FC = () => {
     }, 0);
   };
 
+  const getOptionKey = (opt: ShippingServiceOption) =>
+    opt.rate_key || `${opt.provider_code || opt.provider_name || 'anterin'}:${opt.service_code}`;
+
   const calculateTotalShipping = () => {
     let total = 0;
     for (const [storeIdStr, rates] of Object.entries(storeRates)) {
       const storeId = Number(storeIdStr);
-      const chosenService = selectedServices[storeId];
-      const matched = rates.find((r) => r.service_code === chosenService);
+      const chosenKey = selectedServices[storeId];
+      const matched = rates.find((r) => getOptionKey(r) === chosenKey);
       if (matched) {
         total += matched.rate;
       }
@@ -229,13 +242,14 @@ export const CheckoutPage: React.FC = () => {
 
     const storesPayload = Object.keys(storeGroups).map((storeIdStr) => {
       const sId = Number(storeIdStr);
-      const chosen = storeRates[sId]?.find((r) => r.service_code === selectedServices[sId]);
+      const chosen = storeRates[sId]?.find((r) => getOptionKey(r) === selectedServices[sId]);
       const cost = chosen?.rate || 10000;
+      const serviceCode = chosen?.service_code || 'reg';
 
       return {
         store_id: sId,
-        service_code: selectedServices[sId],
-        shipping_service_code: selectedServices[sId],
+        service_code: serviceCode,
+        shipping_service_code: serviceCode,
         rate: cost,
         shipping_amount: cost,
         buyer_notes: storeNotes[sId] || '',
@@ -247,16 +261,22 @@ export const CheckoutPage: React.FC = () => {
         shipping_address_id: selectedAddressId,
         stores: storesPayload,
         voucher_code: appliedVoucher?.code || undefined,
+        payment_method: paymentMethod,
       } as any);
 
       const order = res.data;
       await fetchCart();
-      toast.success('Pesanan berhasil dibuat! Silakan selesaikan pembayaran.');
 
-      if (order.payment?.payment_reference) {
-        navigate(`/payment/${order.payment.payment_reference}`);
-      } else {
+      if (paymentMethod === 'cod') {
+        toast.success('Pesanan COD berhasil dibuat! Penjual segera mengemas paket Anda.');
         navigate(`/orders/${order.id}`);
+      } else {
+        toast.success('Pesanan berhasil dibuat! Silakan selesaikan pembayaran.');
+        if (order.payment?.payment_reference) {
+          navigate(`/payment/${order.payment.payment_reference}`);
+        } else {
+          navigate(`/orders/${order.id}`);
+        }
       }
     } catch (err: any) {
       const msg =
@@ -414,7 +434,9 @@ export const CheckoutPage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <Store className="w-4 h-4 text-brand-600" />
                       <span className="text-xs font-bold text-ink-primary">{group.store?.name}</span>
-                      <span className="text-[11px] text-ink-secondary">({group.store?.city})</span>
+                      <span className="text-[11px] text-ink-secondary">
+                        ({rates[0]?.origin_city || group.store?.city || 'Indonesia'})
+                      </span>
                     </div>
                     <span className="text-xs text-ink-secondary">
                       Berat Total: <strong className="text-ink-primary">{group.totalWeight}g</strong>
@@ -459,14 +481,16 @@ export const CheckoutPage: React.FC = () => {
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {rates.map((rateOpt) => {
+                          const optionKey = getOptionKey(rateOpt);
                           const isAnterIn =
-                            rateOpt.provider_name?.toLowerCase().includes('anterin') ||
-                            rateOpt.service_code.includes('ANTERIN');
-                          const isChecked = selectedServiceCode === rateOpt.service_code;
+                            rateOpt.provider_code === 'anterin' ||
+                            rateOpt.provider_name?.toLowerCase().includes('anterin');
+                          const isChecked = selectedServiceCode === optionKey;
+                          const cleanServiceName = rateOpt.service_name.replace(/\s*\([^)]*\)\s*$/, '');
 
                           return (
                             <label
-                              key={rateOpt.service_code}
+                              key={optionKey}
                               className={cn(
                                 'p-3.5 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all',
                                 isChecked
@@ -478,19 +502,19 @@ export const CheckoutPage: React.FC = () => {
                                 <input
                                   type="radio"
                                   name={`shipping-${storeId}`}
-                                  value={rateOpt.service_code}
+                                  value={optionKey}
                                   checked={isChecked}
                                   onChange={() =>
                                     setSelectedServices({
                                       ...selectedServices,
-                                      [storeId]: rateOpt.service_code,
+                                      [storeId]: optionKey,
                                     })
                                   }
                                   className="text-brand-600 focus:ring-brand-500"
                                 />
                                 <div>
                                   <div className="font-bold text-ink-primary flex items-center gap-1.5">
-                                    <span>{rateOpt.service_name}</span>
+                                    <span>{cleanServiceName}</span>
                                     {isAnterIn && (
                                       <span className="px-1.5 py-0.5 bg-anterin-100 text-anterin-800 text-[10px] font-bold rounded">
                                         AnterIn
@@ -498,7 +522,7 @@ export const CheckoutPage: React.FC = () => {
                                     )}
                                   </div>
                                   <span className="text-[11px] text-ink-secondary">
-                                    Estimasi: {rateOpt.etd}
+                                    Estimasi tiba: <strong className="text-ink-primary">{rateOpt.etd}</strong>
                                     {rateOpt.distance_km !== undefined ? ` • ${rateOpt.distance_km} km` : ''}
                                   </span>
                                 </div>
@@ -526,6 +550,109 @@ export const CheckoutPage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+
+          {/* Shopee-Style Payment Method Selector */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-card space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Wallet className="w-5 h-5 text-brand-600" />
+                <div>
+                  <h2 className="text-sm font-bold text-ink-primary">Metode Pembayaran</h2>
+                  <p className="text-[11px] text-ink-secondary">
+                    Pilih Bayar di Tempat (COD) atau metode pembayaran online Midtrans
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-[10px] font-bold">
+                Aman &amp; Terverifikasi
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[
+                {
+                  id: 'midtrans_qris' as const,
+                  title: 'QRIS Instan (Midtrans)',
+                  desc: 'GoPay, OVO, DANA, ShopeePay & semua Mobile Banking',
+                  badge: 'Instan',
+                  icon: QrCode,
+                },
+                {
+                  id: 'midtrans_va' as const,
+                  title: 'Transfer Bank / Virtual Account',
+                  desc: 'BCA, BNI, BRI, Mandiri, Permata via Midtrans',
+                  badge: 'Otomatis',
+                  icon: Building2,
+                },
+                {
+                  id: 'midtrans_ewallet' as const,
+                  title: 'E-Wallet (GoPay / ShopeePay / DANA)',
+                  desc: 'Hubungkan langsung ke aplikasi dompet digital',
+                  badge: 'Midtrans',
+                  icon: Wallet,
+                },
+                {
+                  id: 'midtrans_card' as const,
+                  title: 'Kartu Kredit / Debit',
+                  desc: 'Visa, Mastercard, JCB via Midtrans 3DS',
+                  badge: 'Midtrans',
+                  icon: CreditCard,
+                },
+                {
+                  id: 'cod' as const,
+                  title: 'COD (Bayar di Tempat)',
+                  desc: 'Bayar tunai langsung ke kurir AnterIn saat paket tiba',
+                  badge: 'Bayar di Kurir',
+                  icon: Banknote,
+                },
+              ].map((opt) => {
+                const Icon = opt.icon;
+                const active = paymentMethod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(opt.id)}
+                    className={cn(
+                      'p-3.5 rounded-xl border text-left transition-all flex items-start gap-3',
+                      active
+                        ? 'border-brand-600 bg-brand-50/50 ring-1 ring-brand-500'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
+                        active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'
+                      )}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-bold text-ink-primary truncate">
+                          {opt.title}
+                        </span>
+                        <span
+                          className={cn(
+                            'px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0',
+                            opt.id === 'cod'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-brand-100 text-brand-700'
+                          )}
+                        >
+                          {opt.badge}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-ink-secondary mt-0.5 leading-snug">
+                        {opt.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

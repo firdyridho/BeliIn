@@ -307,9 +307,19 @@ miliknya.
       "service_code": "same_day"
     }
   ],
+  "payment_method": "midtrans_qris",
   "notes": "Mohon dikemas dengan aman"
 }
 ```
+
+Opsi `payment_method` yang didukung pada `POST /checkout`:
+- `midtrans_qris` / `qris` — QRIS (Midtrans Snap `enabled_payments`: `other_qris`, `gopay`, `shopeepay`)
+- `midtrans_va` / `va` — Virtual Account Bank (Midtrans Snap `enabled_payments`: `bca_va`, `bni_va`, `bri_va`, `permata_va`, `echannel`, `cimb_va`)
+- `midtrans_ewallet` — E-Wallet (Midtrans Snap `enabled_payments`: `gopay`, `shopeepay`, `dana`)
+- `midtrans_card` — Kartu Kredit/Debit (Midtrans Snap `enabled_payments`: `credit_card`)
+- `cod` — Bayar di Tempat (langsung mengonfirmasi order ke status `processing` / seller `accepted` dan melunasi tagihan + ledger otomatis saat kurir menandai `DELIVERED`).
+
+Pada `GET /shipping/rates`, setiap opsi layanan kini menyertakan `rate_key` (`"{provider_code}:{service_code}"`), `shipping_service_id`, serta `etd` berbasis jarak rute secara realistis.
 
 Header wajib:
 

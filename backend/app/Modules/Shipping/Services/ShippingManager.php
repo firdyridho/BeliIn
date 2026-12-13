@@ -3,6 +3,7 @@
 namespace App\Modules\Shipping\Services;
 
 use App\Modules\Order\Models\SellerOrder;
+use App\Modules\Payment\Models\FinancialLedgerEntry;
 use App\Modules\Shipping\Contracts\ShippingProviderInterface;
 use App\Modules\Shipping\Models\Shipment;
 use App\Modules\Shipping\Models\ShipmentTrackingEvent;
@@ -166,6 +167,27 @@ class ShippingManager
                                 ->count();
                             if ($pendingSellerOrders === 0) {
                                 $parentOrder->update(['order_status' => 'completed']);
+                            }
+
+                            $codPayment = $parentOrder->payment;
+                            if ($codPayment && $codPayment->provider === 'cod' && $codPayment->status !== 'paid') {
+                                $codPayment->update([
+                                    'status' => 'paid',
+                                    'paid_at' => now(),
+                                ]);
+                                FinancialLedgerEntry::firstOrCreate(
+                                    ['idempotency_key' => "LEDGER-COD-{$parentOrder->order_number}"],
+                                    [
+                                        'order_id' => $parentOrder->id,
+                                        'account_owner_type' => 'platform',
+                                        'account_owner_id' => 1,
+                                        'entry_type' => 'payment_received',
+                                        'direction' => 'credit',
+                                        'amount' => $codPayment->amount,
+                                        'currency' => 'IDR',
+                                        'created_at' => now(),
+                                    ]
+                                );
                             }
                         }
                     }

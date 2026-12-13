@@ -249,6 +249,9 @@ export interface Cart {
 }
 
 export interface ShippingServiceOption {
+  shipping_service_id?: number | null;
+  rate_key?: string;
+  provider_code?: string;
   service_code: string;
   service_name: string;
   provider_name: string;

@@ -139,9 +139,10 @@ class AnterInShippingProvider implements ShippingProviderInterface
         $rounded = (int) (round($rawTotal / 500) * 500);
         $totalCost = max($rule['min_fee'], $rounded);
 
-        $etaText = $this->formatEstimatedDuration($service->service_code, $distanceKm, $rule);
+        $etaText = $this->formatEstimatedDuration($service->service_code, $distanceKm, $rule, $service->provider?->code ?? 'anterin');
 
         return [
+            'shipping_service_id' => $service->id,
             'provider_code' => $service->provider?->code ?? 'anterin',
             'provider_name' => $service->provider?->name ?? 'AnterIn Express',
             'service_code' => $service->service_code,
@@ -254,25 +255,63 @@ class AnterInShippingProvider implements ShippingProviderInterface
         ];
     }
 
-    private function formatEstimatedDuration(string $serviceCode, int $distanceKm, array $rule): string
+    private function formatEstimatedDuration(string $serviceCode, int $distanceKm, array $rule, string $providerCode = 'anterin'): string
     {
+        if ($providerCode !== 'anterin') {
+            if ($distanceKm <= 100) {
+                return '2-3 hari';
+            }
+            if ($distanceKm <= 500) {
+                return '3-5 hari';
+            }
+
+            return '5-7 hari';
+        }
+
         if ($serviceCode === 'instant') {
-            return $distanceKm <= 35 ? '1-3 jam' : '3-6 jam';
+            if ($distanceKm <= 25) {
+                return '2-4 jam (Hari ini)';
+            }
+            if ($distanceKm <= 45) {
+                return '4-8 jam (Hari ini)';
+            }
+
+            return '1 hari (Besok tiba)';
         }
+
         if ($serviceCode === 'sameday') {
-            return $distanceKm <= 50 ? '6-8 jam (Hari Ini)' : '1-2 hari';
+            if ($distanceKm <= 35) {
+                return '6-10 jam (Hari ini)';
+            }
+            if ($distanceKm <= 120) {
+                return '1 hari (Besok tiba)';
+            }
+
+            return '1-2 hari';
         }
 
-        $minDays = (int) $rule['estimated_min_days'];
-        $maxDays = (int) $rule['estimated_max_days'];
-        if ($distanceKm > 600) {
-            $minDays = max($minDays, 3);
-            $maxDays = max($maxDays, 5);
-        } elseif ($distanceKm > 200) {
-            $minDays = max($minDays, 2);
-            $maxDays = max($maxDays, 3);
+        if ($serviceCode === 'cargo') {
+            if ($distanceKm <= 100) {
+                return '2-3 hari';
+            }
+            if ($distanceKm <= 500) {
+                return '3-5 hari';
+            }
+
+            return '5-8 hari';
         }
 
-        return "{$minDays}-{$maxDays} hari";
+        // Regular (reg) realistic inter-city estimation like JNE/J&T
+        if ($distanceKm <= 30) {
+            return '1-2 hari';
+        }
+        if ($distanceKm <= 150) {
+            return '2-3 hari';
+        }
+        if ($distanceKm <= 500) {
+            return '3-4 hari';
+        }
+
+        return '4-6 hari';
     }
 }

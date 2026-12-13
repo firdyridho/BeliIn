@@ -261,8 +261,26 @@ export const PaymentPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Midtrans Snap Gateway Section OR Simulated QRIS/VA */}
-          {payment.provider === 'midtrans' ? (
+          {/* Midtrans Snap Gateway Section OR COD OR Simulated QRIS/VA */}
+          {payment.provider === 'cod' ? (
+            <div className="p-6 bg-emerald-50/70 rounded-2xl border border-emerald-200 space-y-3 text-center animate-fade-in">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase tracking-wider">
+                COD (Bayar di Tempat)
+              </span>
+              <h3 className="text-base font-extrabold text-ink-primary">
+                Pesanan COD Dikonfirmasi!
+              </h3>
+              <p className="text-xs text-ink-secondary max-w-md mx-auto leading-relaxed">
+                Penjual sedang menyiapkan paket Anda. Siapkan uang tunai sebesar{' '}
+                <strong className="text-ink-primary">{formatRupiah(payment.amount)}</strong> untuk dibayarkan ke kurir AnterIn saat paket tiba.
+              </p>
+              <Link to={`/orders/${payment.order_id}`} className="inline-block pt-2">
+                <Button variant="primary" size="md">
+                  Pantau Status Pesanan
+                </Button>
+              </Link>
+            </div>
+          ) : payment.provider === 'midtrans' ? (
             <div className="p-5 bg-gradient-to-br from-brand-50/70 to-slate-50 rounded-2xl border border-brand-200 space-y-4 text-center animate-fade-in">
               <div className="space-y-1">
                 <span className="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-[10px] font-bold uppercase tracking-wider">

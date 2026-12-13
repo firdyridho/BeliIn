@@ -58,6 +58,14 @@ class MidtransPaymentGateway implements PaymentGatewayInterface
         $providerPaymentId = 'BELIIN-'.$order->order_number.'-'.strtoupper(Str::random(4));
         $expiresAt = now()->addMinutes(30);
 
+        $enabledPayments = match ($method) {
+            'midtrans_qris', 'qris' => ['other_qris', 'gopay', 'shopeepay'],
+            'midtrans_va', 'va' => ['bca_va', 'bni_va', 'bri_va', 'permata_va', 'echannel', 'cimb_va'],
+            'midtrans_ewallet' => ['gopay', 'shopeepay', 'dana'],
+            'midtrans_card' => ['credit_card'],
+            default => null,
+        };
+
         $payload = [
             'transaction_details' => [
                 'order_id' => $providerPaymentId,
@@ -73,6 +81,10 @@ class MidtransPaymentGateway implements PaymentGatewayInterface
                 'duration' => 30,
             ],
         ];
+
+        if ($enabledPayments !== null) {
+            $payload['enabled_payments'] = $enabledPayments;
+        }
 
         $response = Http::withBasicAuth($serverKey, '')
             ->acceptJson()

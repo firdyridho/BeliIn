@@ -23,6 +23,7 @@ class CheckoutRequest extends FormRequest
             'store_shipping.*.shipping_amount' => ['required', 'integer', 'min:0'],
             'store_shipping.*.buyer_notes' => ['nullable', 'string', 'max:500'],
             'voucher_code' => ['nullable', 'string', 'max:40'],
+            'payment_method' => ['nullable', 'string', 'in:cod,midtrans_qris,midtrans_va,midtrans_ewallet,midtrans_card,qris,va'],
         ];
     }
 

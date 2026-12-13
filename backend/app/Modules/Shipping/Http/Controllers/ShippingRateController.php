@@ -49,10 +49,15 @@ class ShippingRateController extends Controller
         );
 
         $normalized = array_map(function ($r) {
+            $providerCode = $r['provider_code'] ?? 'anterin';
+            $serviceCode = $r['service_code'] ?? 'reg';
+
             return [
-                'provider_code' => $r['provider_code'] ?? 'anterin',
+                'shipping_service_id' => $r['shipping_service_id'] ?? null,
+                'rate_key' => "{$providerCode}:{$serviceCode}",
+                'provider_code' => $providerCode,
                 'provider_name' => $r['provider_name'] ?? 'AnterIn Express',
-                'service_code' => $r['service_code'] ?? 'reg',
+                'service_code' => $serviceCode,
                 'service_name' => $r['service_name'] ?? 'AnterIn Regular',
                 'rate' => (int) ($r['cost_amount'] ?? $r['rate'] ?? 10000),
                 'cost_amount' => (int) ($r['cost_amount'] ?? $r['rate'] ?? 10000),

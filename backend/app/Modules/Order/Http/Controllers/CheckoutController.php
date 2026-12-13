@@ -48,7 +48,50 @@ class CheckoutController extends Controller
             return $this->errorResponse($e->getMessage(), $status);
         }
 
-        $payment = app(\App\Modules\Payment\Services\PaymentService::class)->initiatePayment($order, 'qris');
+        $paymentMethod = (string) ($request->input('payment_method') ?: 'midtrans_qris');
+
+        if ($paymentMethod === 'cod') {
+            $payment = \App\Modules\Payment\Models\Payment::updateOrCreate(
+                ['order_id' => $order->id],
+                [
+                    'provider' => 'cod',
+                    'provider_payment_id' => 'BELIIN-COD-'.$order->order_number,
+                    'payment_method' => 'cod',
+                    'amount' => $order->total_amount,
+                    'currency' => 'IDR',
+                    'status' => 'pending',
+                    'expires_at' => null,
+                ]
+            );
+
+            $order->update(['order_status' => 'processing']);
+            $order->sellerOrders()->update(['seller_status' => 'accepted', 'accepted_at' => now()]);
+
+            $inventoryService = app(\App\Modules\Inventory\Services\InventoryService::class);
+            $reservations = \App\Modules\Inventory\Models\InventoryReservation::where('checkout_reference', $order->order_number)
+                ->where('status', 'active')
+                ->get();
+            foreach ($reservations as $reservation) {
+                $inventoryService->commitReservation($reservation);
+            }
+
+            $order->loadMissing('sellerOrders.store.seller');
+            foreach ($order->sellerOrders as $so) {
+                $sellerUserId = $so->store?->seller?->user_id;
+                if ($sellerUserId) {
+                    \App\Modules\Auth\Models\UserNotification::notify(
+                        $sellerUserId,
+                        'Pesanan COD Baru Siap Diproses',
+                        "Pesanan COD {$so->seller_order_number} telah dikonfirmasi. Segera kemas & kirim via AnterIn Express.",
+                        '/seller/dashboard',
+                        'order'
+                    );
+                }
+            }
+        } else {
+            $payment = app(\App\Modules\Payment\Services\PaymentService::class)->initiatePayment($order, $paymentMethod);
+        }
+
         $order->setRelation('payment', $payment);
 
         return $this->successResponse([
@@ -56,6 +99,7 @@ class CheckoutController extends Controller
             'seller_orders' => SellerOrderResource::collection($order->sellerOrders),
             'payment' => [
                 'id' => $payment->id,
+                'provider' => $payment->provider,
                 'payment_reference' => $payment->provider_payment_id,
                 'channel' => $payment->payment_method,
                 'amount' => (int) $payment->amount,
