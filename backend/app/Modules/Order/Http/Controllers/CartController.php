@@ -21,6 +21,7 @@ class CartController extends Controller
         $items = $cart->items->map(function ($item) {
             $variant = $item->variant;
             $product = $variant?->product;
+            $effectivePrice = $variant ? $variant->effectivePriceAmount() : 0;
 
             return [
                 'id' => $item->id,
@@ -30,9 +31,11 @@ class CartController extends Controller
                 'product_name' => $product?->name,
                 'variant_name' => $variant?->variant_name,
                 'sku' => $variant?->sku,
-                'price_amount' => (int) $variant?->price_amount,
-                'price' => (int) $variant?->price_amount,
-                'line_total' => (int) ($variant?->price_amount * $item->quantity),
+                'price_amount' => $effectivePrice,
+                'price' => $effectivePrice,
+                'original_price' => $variant?->originalPriceAmount(),
+                'discount_percent' => $product?->effectiveDiscountPercent() ?? 0,
+                'line_total' => (int) ($effectivePrice * $item->quantity),
                 'store_id' => $product?->store_id,
                 'store_name' => $product?->store?->name,
                 'product_slug' => $product?->slug,
@@ -53,7 +56,7 @@ class CartController extends Controller
                 'variant' => [
                     'id' => $variant?->id,
                     'name' => $variant?->variant_name,
-                    'price' => (int) $variant?->price_amount,
+                    'price' => $effectivePrice,
                     'stock' => $variant?->inventory?->available_quantity ?? 20,
                     'weight_grams' => $product?->weight_gram ?? 250,
                 ],

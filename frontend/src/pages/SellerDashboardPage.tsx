@@ -56,6 +56,8 @@ import { SellerProductEditor } from '../components/seller/SellerProductEditor';
 import { SellerStockModal } from '../components/seller/SellerStockModal';
 import { SellerCardsSection } from '../components/seller/SellerCardsSection';
 import { SellerFinanceSection } from '../components/seller/SellerFinanceSection';
+import { SellerPromotionsPanel } from '../components/seller/SellerPromotionsPanel';
+import { ChatWorkspace } from '../components/chat/ChatWorkspace';
 import { Button, ConfirmDialog, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
 const EMPTY_FINANCE: SellerFinanceResponse = {
@@ -1815,6 +1817,20 @@ export const SellerDashboardPage: React.FC = () => {
                 </div>
               )}
             </div>
+          )}
+
+          {/* ================= PROMOTIONS & ADS SECTION ================= */}
+          {activeSection === 'promotions' && (
+            <SellerPromotionsPanel products={products} onRefreshProducts={loadDashboardData} />
+          )}
+
+          {/* ================= SELLER REALTIME CHAT SECTION ================= */}
+          {activeSection === 'chat' && (
+            <ChatWorkspace
+              scope="seller"
+              emptyTitle="Belum Ada Chat Pembeli"
+              emptyDescription="Pesan dari pembeli yang bertanya tentang produk atau toko Anda akan muncul secara realtime di sini."
+            />
           )}
 
           {/* ================= FINANCE SECTION ================= */}

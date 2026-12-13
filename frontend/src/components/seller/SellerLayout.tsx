@@ -17,6 +17,8 @@ import {
   ExternalLink,
   RotateCcw,
   Star,
+  Megaphone,
+  MessageCircle,
 } from 'lucide-react';
 import { Store, User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
@@ -31,6 +33,8 @@ export type SellerSection =
   | 'inventory'
   | 'returns'
   | 'reviews'
+  | 'promotions'
+  | 'chat'
   | 'finance'
   | 'cards'
   | 'settings';
@@ -94,6 +98,14 @@ const SECTION_TITLES: Record<SellerSection, { title: string; subtitle: string }>
     title: 'Pengaturan Toko',
     subtitle: 'Atur identitas publik dan deskripsi toko Anda di BeliIn',
   },
+  promotions: {
+    title: 'Diskon Produk & Iklan Toko',
+    subtitle: 'Atur promo diskon produk dan tayangkan banner iklan toko Anda di beranda BeliIn',
+  },
+  chat: {
+    title: 'Chat Pembeli Realtime',
+    subtitle: 'Balas pesan pembeli secara langsung dengan status baca centang biru & indikator mengetik',
+  },
 };
 
 export const SellerLayout: React.FC<SellerLayoutProps> = ({
@@ -153,6 +165,8 @@ export const SellerLayout: React.FC<SellerLayoutProps> = ({
           icon: Star,
           badge: unrepliedReviewsCount > 0 ? unrepliedReviewsCount : undefined,
         },
+        { id: 'promotions', label: 'Diskon & Iklan', icon: Megaphone },
+        { id: 'chat', label: 'Chat Pembeli', icon: MessageCircle },
       ],
     },
     {

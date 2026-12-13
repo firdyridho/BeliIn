@@ -218,6 +218,12 @@ export interface Product {
   base_price: number;
   min_price?: number;
   max_price?: number;
+  original_price?: number | null;
+  discount_percent?: number;
+  discount_starts_at?: string | null;
+  discount_ends_at?: string | null;
+  promo_event_id?: number | null;
+  store_city?: string | null;
   total_stock?: number;
   average_rating?: number;
   reviews_count?: number;

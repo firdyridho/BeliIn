@@ -23,6 +23,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
   );
   const displayPrice = product.min_price || product.base_price || p.min_price_amount || 0;
   const maxPrice = product.max_price || 0;
+  const originalPrice = product.original_price || null;
+  const discountPercent = product.discount_percent || 0;
+  const hasDiscount = discountPercent > 0 && originalPrice && originalPrice > displayPrice;
   const storeName = product.store?.name || p.store_name || 'BeliIn Merchant';
   const storeSlug = product.store?.slug || p.store_slug;
   const categoryName = product.category?.name || p.category_name;
@@ -207,9 +210,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             </div>
           )}
 
-          {/* Top Actions & Stock Indicator */}
+          {/* Top Actions & Stock / Discount Indicator */}
           <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 pointer-events-none">
-            <div>
+            <div className="flex flex-col gap-1">
+              {hasDiscount && (
+                <span className="inline-block px-2 py-0.5 rounded-md bg-rose-600 text-white text-[11px] font-extrabold shadow-xs">
+                  -{discountPercent}%
+                </span>
+              )}
               {isLowStock && (
                 <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-2xs">
                   Sisa {product.total_stock}
@@ -302,9 +310,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
           {/* Pricing & CTA */}
           <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-sm sm:text-base font-extrabold text-brand-700 truncate">
-                {formatRupiah(displayPrice)}
-              </p>
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                <p className="text-sm sm:text-base font-extrabold text-brand-700 truncate">
+                  {formatRupiah(displayPrice)}
+                </p>
+                {hasDiscount && originalPrice && (
+                  <p className="text-[11px] text-slate-400 line-through">
+                    {formatRupiah(originalPrice)}
+                  </p>
+                )}
+              </div>
               {product.total_stock !== undefined ? (
                 <p className="text-[10px] text-ink-secondary mt-0.5">
                   {product.total_stock > 0 ? `Stok: ${product.total_stock}` : 'Stok Kosong'}

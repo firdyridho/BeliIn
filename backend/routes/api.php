@@ -7,9 +7,11 @@ use App\Modules\Auth\Http\Controllers\AddressController;
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Auth\Http\Controllers\NotificationController;
 use App\Modules\Catalog\Http\Controllers\MediaController;
+use App\Modules\Catalog\Http\Controllers\PromotionController;
 use App\Modules\Catalog\Http\Controllers\PublicCatalogController;
 use App\Modules\Catalog\Http\Controllers\ReviewController;
 use App\Modules\Catalog\Http\Controllers\SellerProductController;
+use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Inventory\Http\Controllers\SellerInventoryController;
 use App\Modules\Order\Http\Controllers\CartController;
 use App\Modules\Order\Http\Controllers\CheckoutController;
@@ -70,6 +72,8 @@ Route::get('/products/{idOrSlug}/reviews', [ReviewController::class, 'productRev
 Route::get('/stores/{slug}', [PublicCatalogController::class, 'storeBySlug']);
 Route::get('/stores/{slug}/products', [PublicCatalogController::class, 'storeProducts']);
 Route::get('/vouchers', [VoucherController::class, 'publicIndex']);
+Route::get('/promotions/home', [PromotionController::class, 'homeShowcase']);
+Route::post('/promotions/ads/{id}/click', [PromotionController::class, 'trackAdClick']);
 
 // Public Media Serving
 Route::get('/media/{path}', [MediaController::class, 'show'])->where('path', '.*');
@@ -119,6 +123,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/returns/media/upload', [ReturnRequestController::class, 'uploadEvidence']);
     Route::get('/returns', [ReturnRequestController::class, 'buyerIndex']);
     Route::post('/returns', [ReturnRequestController::class, 'store']);
+
+    // Realtime Pulse & Chat (Buyer <-> Seller & Help Center <-> Moderator)
+    Route::get('/realtime/pulse', [ChatController::class, 'pulse']);
+    Route::get('/chat/conversations', [ChatController::class, 'conversations']);
+    Route::post('/chat/conversations', [ChatController::class, 'startOrGetConversation']);
+    Route::get('/chat/conversations/{id}', [ChatController::class, 'showConversation']);
+    Route::post('/chat/conversations/{id}/messages', [ChatController::class, 'sendMessage']);
+    Route::post('/chat/conversations/{id}/typing', [ChatController::class, 'setTyping']);
+    Route::post('/chat/conversations/{id}/read', [ChatController::class, 'markRead']);
 });
 
 // Payment Webhook (Public with signature check)
@@ -134,6 +147,13 @@ Route::middleware('auth:sanctum')->group(function () {
     // Seller Catalog Management
     Route::post('/seller/media/upload', [MediaController::class, 'upload']);
     Route::apiResource('/seller/products', SellerProductController::class);
+    Route::patch('/seller/products/{id}/discount', [PromotionController::class, 'updateProductDiscount']);
+    Route::get('/seller/events', [PromotionController::class, 'sellerEvents']);
+    Route::get('/seller/ads', [PromotionController::class, 'sellerAds']);
+    Route::post('/seller/ads', [PromotionController::class, 'storeSellerAd']);
+    Route::put('/seller/ads/{id}', [PromotionController::class, 'updateSellerAd']);
+    Route::delete('/seller/ads/{id}', [PromotionController::class, 'deleteSellerAd']);
+    Route::post('/seller/banners/upload', [PromotionController::class, 'uploadBannerImage']);
 
     // Seller Inventory Management
     Route::get('/seller/inventory', [SellerInventoryController::class, 'index']);
@@ -186,6 +206,21 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
     Route::post('/vouchers', [VoucherController::class, 'adminStore']);
     Route::patch('/vouchers/{id}/toggle', [VoucherController::class, 'adminToggle']);
     Route::delete('/vouchers/{id}', [VoucherController::class, 'adminDestroy']);
+
+    // Admin Banners, Promo Events & Seller Ads
+    Route::post('/banners/upload', [PromotionController::class, 'uploadBannerImage']);
+    Route::get('/banners', [PromotionController::class, 'adminBanners']);
+    Route::post('/banners', [PromotionController::class, 'storeBanner']);
+    Route::put('/banners/{id}', [PromotionController::class, 'updateBanner']);
+    Route::delete('/banners/{id}', [PromotionController::class, 'deleteBanner']);
+
+    Route::get('/events', [PromotionController::class, 'adminEvents']);
+    Route::post('/events', [PromotionController::class, 'storeEvent']);
+    Route::put('/events/{id}', [PromotionController::class, 'updateEvent']);
+    Route::delete('/events/{id}', [PromotionController::class, 'deleteEvent']);
+
+    Route::get('/seller-ads', [PromotionController::class, 'adminSellerAds']);
+    Route::patch('/seller-ads/{id}/status', [PromotionController::class, 'updateAdminSellerAdStatus']);
 });
 
 // Moderator Catalog, Review & Dispute Escalation Routes

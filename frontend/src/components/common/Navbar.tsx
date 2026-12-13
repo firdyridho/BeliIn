@@ -19,6 +19,8 @@ import {
   User,
   Bell,
   Scale,
+  MessageCircle,
+  Headphones,
 } from 'lucide-react';
 import { notificationsApi, UserNotificationItem } from '../../api/notifications';
 import { useAuthStore } from '../../store/authStore';
@@ -61,6 +63,7 @@ export const Navbar: React.FC = () => {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [badgePop, setBadgePop] = useState(false);
 
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -86,8 +89,22 @@ export const Navbar: React.FC = () => {
     } else {
       setNotifications([]);
       setUnreadNotifCount(0);
+      setUnreadChatCount(0);
     }
   }, [isAuthenticated, fetchCart]);
+
+  useEffect(() => {
+    const onPulse = (e: Event) => {
+      const detail = (e as CustomEvent<{ unread_chat_count?: number; unread_notifications_count?: number }>).detail;
+      if (!detail) return;
+      if (typeof detail.unread_chat_count === 'number') setUnreadChatCount(detail.unread_chat_count);
+      if (typeof detail.unread_notifications_count === 'number') {
+        setUnreadNotifCount(detail.unread_notifications_count);
+      }
+    };
+    window.addEventListener('beliin:pulse', onPulse);
+    return () => window.removeEventListener('beliin:pulse', onPulse);
+  }, []);
 
   useEffect(() => {
     if (itemCount > prevItemCountRef.current) {
@@ -232,6 +249,13 @@ export const Navbar: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3.5">
+            <Link
+              to="/help"
+              className="inline-flex items-center gap-1 hover:text-cyan-200 transition-colors font-medium"
+            >
+              <Headphones className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Help Center</span>
+            </Link>
             <Link
               to="/orders"
               className="inline-flex items-center gap-1 hover:text-blue-100 transition-colors font-medium"
@@ -534,8 +558,23 @@ export const Navbar: React.FC = () => {
               </div>
             </div>
 
-            {/* Right: Notification Bell & Cart Icon */}
+            {/* Right: Chat, Notification Bell & Cart Icon */}
             <div className="flex items-center gap-1.5 shrink-0">
+              {isAuthenticated && (
+                <Link
+                  to="/chat"
+                  title="Chat Penjual & Help Center"
+                  aria-label="Chat"
+                  className="relative p-2.5 rounded-xl text-slate-700 hover:text-[#2563EB] hover:bg-slate-100 transition-colors"
+                >
+                  <MessageCircle className="w-5 h-5" />
+                  {unreadChatCount > 0 && (
+                    <span className="absolute top-1 right-1 bg-emerald-600 text-white text-[9px] font-extrabold min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center shadow-xs">
+                      {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                    </span>
+                  )}
+                </Link>
+              )}
               {isAuthenticated && (
                 <div className="relative" ref={notifMenuRef}>
                   <button

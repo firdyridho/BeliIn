@@ -68,7 +68,7 @@ class CheckoutService
             $storeGroups = $cartItems->groupBy(fn ($item) => $item->variant->product->store_id);
 
             foreach ($storeGroups as $storeId => $items) {
-                $storeSubtotal = $items->sum(fn ($i) => $i->variant->price_amount * $i->quantity);
+                $storeSubtotal = $items->sum(fn ($i) => $i->variant->effectivePriceAmount() * $i->quantity);
                 $overallSubtotal += $storeSubtotal;
                 $storeShipping = $shippingByStore->get($storeId)['shipping_amount'] ?? 0;
                 $overallShipping += $storeShipping;
@@ -124,7 +124,7 @@ class CheckoutService
             // Create Child Seller Orders and Order Items
             foreach ($storeGroups as $storeId => $items) {
                 $storeShippingConfig = $shippingByStore->get($storeId) ?? [];
-                $storeSubtotal = $items->sum(fn ($i) => $i->variant->price_amount * $i->quantity);
+                $storeSubtotal = $items->sum(fn ($i) => $i->variant->effectivePriceAmount() * $i->quantity);
                 $storeShipping = $storeShippingConfig['shipping_amount'] ?? 0;
                 $sellerOrderNumber = 'SO-'.date('Ymd').'-'.strtoupper(Str::random(6));
 
@@ -146,7 +146,8 @@ class CheckoutService
                 foreach ($items as $item) {
                     $variant = $item->variant;
                     $product = $variant->product;
-                    $lineTotal = $variant->price_amount * $item->quantity;
+                    $unitPrice = $variant->effectivePriceAmount();
+                    $lineTotal = $unitPrice * $item->quantity;
                     $rule = $this->commissionService->resolveRuleForProduct((int) $storeId, $product->category_id ? (int) $product->category_id : null);
                     $itemCommission = $this->commissionService->computeItemCommission($lineTotal, (int) $item->quantity, $rule);
                     $storeCommissionTotal += $itemCommission;
@@ -158,7 +159,7 @@ class CheckoutService
                         'product_name_snapshot' => $product->name,
                         'variant_name_snapshot' => $variant->variant_name,
                         'sku_snapshot' => $variant->sku,
-                        'unit_price_amount' => $variant->price_amount,
+                        'unit_price_amount' => $unitPrice,
                         'quantity' => $item->quantity,
                         'discount_amount' => 0,
                         'line_total_amount' => $lineTotal,

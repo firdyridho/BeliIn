@@ -18,6 +18,7 @@ import {
   MessageSquare,
   FileText,
   Package,
+  MessageCircle,
 } from 'lucide-react';
 import { catalogApi } from '../api/catalog';
 import { cartApi } from '../api/cart';
@@ -385,10 +386,20 @@ export const ProductDetailPage: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-emerald-700 text-[11px] font-bold shrink-0">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Terverifikasi
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  to={`/chat?store_id=${product.store.id}&product_id=${product.id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shadow-2xs transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Chat Penjual</span>
+                </Link>
+                <span className="hidden sm:inline-flex items-center gap-1 text-emerald-700 text-[11px] font-bold">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Terverifikasi
+                </span>
+              </div>
             </Link>
           )}
         </div>

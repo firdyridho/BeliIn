@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Store as StoreIcon, MapPin, ShieldCheck, Star, ArrowLeft, ShoppingBag } from 'lucide-react';
+import { Store as StoreIcon, MapPin, ShieldCheck, Star, ArrowLeft, ShoppingBag, MessageCircle } from 'lucide-react';
 import { catalogApi } from '../api/catalog';
 import { Product, Store } from '../types';
 import { ProductCard } from '../components/catalog/ProductCard';
@@ -109,6 +109,13 @@ export const StoreDetailPage: React.FC = () => {
                   <ShieldCheck className="w-3.5 h-3.5" />
                   Toko Resmi Terverifikasi
                 </span>
+                <Link
+                  to={`/chat?store_id=${store.id}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Chat Toko</span>
+                </Link>
               </div>
               <div className="flex flex-wrap items-center gap-4 text-xs text-ink-secondary">
                 {store.city && (

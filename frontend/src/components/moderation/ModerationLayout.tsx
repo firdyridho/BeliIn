@@ -9,13 +9,14 @@ import {
   LogOut,
   Search,
   ShieldCheck,
+  Headphones,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
-export type ModerationSection = 'overview' | 'products' | 'reviews' | 'disputes';
+export type ModerationSection = 'overview' | 'products' | 'reviews' | 'disputes' | 'support_chat';
 
 interface ModerationLayoutProps {
   activeSection: ModerationSection;
@@ -45,6 +46,10 @@ const SECTION_TITLES: Record<ModerationSection, { title: string; subtitle: strin
     title: 'Eskalasi Sengketa Retur',
     subtitle: 'Tinjau pengajuan retur yang ditolak toko dan teruskan ke tim Finance bila valid',
   },
+  support_chat: {
+    title: 'Live Chat Help Center',
+    subtitle: 'Bantu pertanyaan & kendala pengguna dari Help Center secara realtime',
+  },
 };
 
 export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
@@ -72,6 +77,7 @@ export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
       icon: Scale,
       badge: disputedCount > 0 ? disputedCount : undefined,
     },
+    { id: 'support_chat', label: 'Live Chat Help Center', icon: Headphones },
   ];
 
   const handleSelect = (section: ModerationSection) => {

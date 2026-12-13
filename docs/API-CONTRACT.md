@@ -637,3 +637,11 @@ Endpoint berikut aktif pada prefix `/api/v1`:
 - `POST /auth/2fa/setup` (Auth): membuat secret Base32 & `otpauth_uri` untuk aplikasi Authenticator.
 - `POST /auth/2fa/enable` (Auth): validasi `{ code }` 6 digit untuk mengaktifkan 2FA dan menghasilkan 8 recovery codes.
 - `POST /auth/2fa/disable` (Auth): nonaktifkan 2FA dengan konfirmasi `{ password }`.
+
+### Promotions, Banners, Events, Seller Ads & Realtime Chat / Help Center
+- `GET /promotions/home` (Public): showcase beranda (`top_bar`, `hero_banners`, `promo_splits`, `featured_event` beserta `ends_at` untuk countdown timer, `discounted_products`, `promoted_products`).
+- `POST /promotions/ads/{id}/click` (Public): catat klik iklan seller.
+- `GET/POST/PUT/DELETE /admin/banners`, `POST /admin/banners/upload`, `GET/POST/PUT/DELETE /admin/events`, `GET/PATCH /admin/seller-ads` (`role:admin`): kelola banner homepage, event Flash Deal dengan timer, serta moderasi iklan seller.
+- `GET /seller/events`, `GET/POST/PUT/DELETE /seller/ads`, `POST /seller/banners/upload`, `PATCH /seller/products/{id}/discount` (`role:seller`): kelola diskon produk toko dan iklan banner toko.
+- `GET /realtime/pulse` (Auth): heartbeat presence online (`last_seen_at`), auto-delivery pesan masuk (`delivered_at`), dan jumlah unread chat & notifikasi.
+- `GET/POST /chat/conversations`, `GET /chat/conversations/{id}`, `POST /chat/conversations/{id}/messages`, `POST /chat/conversations/{id}/typing`, `POST /chat/conversations/{id}/read` (Auth): chat realtime Buyer ↔ Seller (`buyer_seller`) dan Help Center ↔ Moderator (`support_moderator`) dengan status centang 1 (`sent`), centang 2 abu-abu (`delivered`), centang 2 biru (`read`), dan indikator mengetik (`peer_is_typing`).

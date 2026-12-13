@@ -15,8 +15,9 @@ class ProductVariantResource extends JsonResource
             'sku' => $this->sku,
             'variant_name' => $this->variant_name,
             'attributes' => $this->attributes_json,
-            'price_amount' => (int) $this->price_amount,
-            'compare_at_price_amount' => $this->compare_at_price_amount ? (int) $this->compare_at_price_amount : null,
+            'price_amount' => $this->effectivePriceAmount(),
+            'base_price_amount' => (int) $this->price_amount,
+            'compare_at_price_amount' => $this->originalPriceAmount(),
             'status' => $this->status,
             'available_quantity' => $this->inventory ? $this->inventory->available_quantity : 0,
         ];

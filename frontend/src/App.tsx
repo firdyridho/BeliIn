@@ -24,7 +24,10 @@ import { FinanceDashboardPage } from './pages/FinanceDashboardPage';
 import { ModerationDashboardPage } from './pages/ModerationDashboardPage';
 import { StoreDetailPage } from './pages/StoreDetailPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ChatPage } from './pages/ChatPage';
+import { HelpCenterPage } from './pages/HelpCenterPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { chatApi } from './api/chat';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,10 +49,28 @@ const ScrollManager: React.FC = () => {
 const AppShell: React.FC = () => {
   const { pathname } = useLocation();
   const hydrateSession = useAuthStore((s) => s.hydrateSession);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   useEffect(() => {
     hydrateSession();
   }, [hydrateSession]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const runPulse = () => {
+      if (document.visibilityState === 'visible') {
+        chatApi
+          .pulse()
+          .then((res) => {
+            window.dispatchEvent(new CustomEvent('beliin:pulse', { detail: res.data }));
+          })
+          .catch(() => {});
+      }
+    };
+    runPulse();
+    const timer = window.setInterval(runPulse, 8000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated]);
   const isStandaloneRoute =
     pathname.startsWith('/seller') ||
     pathname.startsWith('/admin') ||
@@ -94,6 +115,8 @@ const AppShell: React.FC = () => {
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/help" element={<HelpCenterPage />} />
           <Route path="/tracking" element={<TrackingPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

@@ -46,4 +46,25 @@ class ProductVariant extends Model
     {
         return $this->hasMany(ProductImage::class, 'variant_id');
     }
+
+    public function effectivePriceAmount(): int
+    {
+        $base = (int) $this->price_amount;
+        $discount = $this->product ? $this->product->effectiveDiscountPercent() : 0;
+        if ($discount <= 0 || $discount >= 100) {
+            return $base;
+        }
+
+        return (int) max(100, round($base * (100 - $discount) / 100));
+    }
+
+    public function originalPriceAmount(): ?int
+    {
+        $discount = $this->product ? $this->product->effectiveDiscountPercent() : 0;
+        if ($discount > 0) {
+            return (int) $this->price_amount;
+        }
+
+        return $this->compare_at_price_amount ? (int) $this->compare_at_price_amount : null;
+    }
 }
