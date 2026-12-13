@@ -13,7 +13,16 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(
             \App\Modules\Payment\Contracts\PaymentGatewayInterface::class,
-            \App\Modules\Payment\Services\SimulatedPaymentGateway::class
+            function () {
+                $driver = config('services.payment.driver', 'auto');
+                $hasMidtransKey = filled(config('services.midtrans.server_key'));
+
+                if ($driver === 'midtrans' || ($driver === 'auto' && $hasMidtransKey)) {
+                    return new \App\Modules\Payment\Services\MidtransPaymentGateway();
+                }
+
+                return new \App\Modules\Payment\Services\SimulatedPaymentGateway();
+            }
         );
     }
 

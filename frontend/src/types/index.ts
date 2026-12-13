@@ -434,12 +434,16 @@ export interface SellerOrder {
 export interface Payment {
   id: number;
   order_id: number;
+  provider?: 'midtrans' | 'simulated' | string;
   payment_reference: string;
   payment_method: string;
   channel: string;
   amount: number;
   status: PaymentStatus;
-  checkout_url?: string;
+  snap_token?: string | null;
+  checkout_url?: string | null;
+  midtrans_client_key?: string | null;
+  midtrans_snap_url?: string | null;
   qr_code?: string;
   va_number?: string;
   expires_at: string;

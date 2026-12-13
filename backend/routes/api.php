@@ -110,6 +110,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Payments
     Route::post('/payments/{orderId}/initiate', [PaymentController::class, 'initiate']);
     Route::get('/payments/{idOrRef}', [PaymentController::class, 'show']);
+    Route::post('/payments/{idOrRef}/sync', [PaymentController::class, 'syncStatus']);
     Route::post('/payments/{idOrRef}/simulate-pay', [PaymentController::class, 'simulatePay']);
 
     // Buyer Product Reviews & Return Requests

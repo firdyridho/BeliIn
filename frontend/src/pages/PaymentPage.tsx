@@ -10,6 +10,8 @@ import {
   ArrowRight,
   ShieldCheck,
   AlertCircle,
+  RefreshCw,
+  ExternalLink,
 } from 'lucide-react';
 import { paymentApi } from '../api/payment';
 import { Payment } from '../types';
@@ -27,6 +29,24 @@ export const PaymentPage: React.FC = () => {
   const [settled, setSettled] = useState(false);
   const [timeLeft, setTimeLeft] = useState<string>('15:00');
   const [activeTab, setActiveTab] = useState<'qris' | 'va'>('qris');
+  const [snapReady, setSnapReady] = useState(false);
+
+  useEffect(() => {
+    if (payment?.provider !== 'midtrans' || !payment.midtrans_snap_url || !payment.midtrans_client_key) {
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>('script[data-midtrans-snap="true"]');
+    if (existing) {
+      setSnapReady(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = payment.midtrans_snap_url;
+    script.setAttribute('data-client-key', payment.midtrans_client_key);
+    script.setAttribute('data-midtrans-snap', 'true');
+    script.onload = () => setSnapReady(true);
+    document.body.appendChild(script);
+  }, [payment?.provider, payment?.midtrans_snap_url, payment?.midtrans_client_key]);
 
   useEffect(() => {
     async function loadPayment() {
@@ -66,6 +86,52 @@ export const PaymentPage: React.FC = () => {
 
     return () => clearInterval(interval);
   }, [payment?.expires_at, settled]);
+
+  const handleSyncMidtrans = async () => {
+    if (!paymentReference) return;
+    setProcessing(true);
+    try {
+      const res = await paymentApi.syncStatus(paymentReference);
+      setPayment(res.data);
+      if (res.data?.status === 'settled') {
+        setSettled(true);
+        toast.success('Pembayaran Midtrans telah terkonfirmasi lunas!', 'Pembayaran Lunas');
+      } else {
+        toast.info('Status pembayaran masih menunggu pelunasan di Midtrans.');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal menyinkronkan status Midtrans.');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleOpenMidtransSnap = () => {
+    const snap = (window as any).snap;
+    if (snap && payment?.snap_token) {
+      snap.pay(payment.snap_token, {
+        onSuccess: () => {
+          handleSyncMidtrans();
+        },
+        onPending: () => {
+          toast.info('Silakan selesaikan pembayaran sesuai instruksi Midtrans.');
+          handleSyncMidtrans();
+        },
+        onError: () => {
+          toast.error('Pembayaran Midtrans gagal atau dibatalkan.');
+        },
+        onClose: () => {
+          handleSyncMidtrans();
+        },
+      });
+      return;
+    }
+    if (payment?.checkout_url) {
+      window.open(payment.checkout_url, '_blank', 'noopener,noreferrer');
+    } else {
+      toast.error('Popup Midtrans Snap belum siap, coba beberapa detik lagi.');
+    }
+  };
 
   const handleSimulatePayment = async () => {
     if (!paymentReference) return;
@@ -195,111 +261,164 @@ export const PaymentPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Interactive Method Tabs */}
-          {payment.va_number && (
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-surface-bg border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => setActiveTab('qris')}
-                className={cn(
-                  'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5',
-                  activeTab === 'qris'
-                    ? 'bg-white text-brand-700 shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink-primary'
-                )}
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                QRIS Instan
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('va')}
-                className={cn(
-                  'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5',
-                  activeTab === 'va'
-                    ? 'bg-white text-brand-700 shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink-primary'
-                )}
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                Virtual Account
-              </button>
-            </div>
-          )}
-
-          {/* Method Body */}
-          {activeTab === 'qris' ? (
-            <div className="p-5 bg-surface-bg rounded-2xl border border-slate-200/80 space-y-4 text-center animate-fade-in">
-              <div className="flex items-center justify-center gap-2 text-xs font-bold text-ink-primary">
-                <QrCode className="w-4 h-4 text-brand-600" />
-                <span>Pindai QRIS (Semua E-Wallet &amp; Mobile Banking)</span>
+          {/* Midtrans Snap Gateway Section OR Simulated QRIS/VA */}
+          {payment.provider === 'midtrans' ? (
+            <div className="p-5 bg-gradient-to-br from-brand-50/70 to-slate-50 rounded-2xl border border-brand-200 space-y-4 text-center animate-fade-in">
+              <div className="space-y-1">
+                <span className="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-[10px] font-bold uppercase tracking-wider">
+                  Midtrans Payment Gateway
+                </span>
+                <h3 className="text-sm font-extrabold text-ink-primary pt-1">
+                  Bayar Aman via Midtrans Snap
+                </h3>
+                <p className="text-[11px] text-ink-secondary">
+                  Pilih QRIS, Virtual Account (BCA/BNI/BRI/Mandiri/Permata), GoPay, ShopeePay, atau Kartu Kredit/Debit.
+                </p>
               </div>
 
-              <div className="inline-block p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
-                    payment.qr_code || `BELIIN-PAY-${payment.payment_reference}`
-                  )}`}
-                  alt="QRIS Payment"
-                  className="w-44 h-44 object-contain mx-auto"
-                />
-              </div>
-              <p className="text-[11px] text-ink-secondary">
-                Mendukung GoPay, OVO, DANA, ShopeePay, dan seluruh Mobile Banking QRIS.
-              </p>
-            </div>
-          ) : (
-            <div className="p-5 bg-surface-bg rounded-2xl border border-slate-200/80 space-y-4 text-center animate-fade-in">
-              <span className="text-xs font-bold text-ink-primary block">
-                Transfer ke Nomor Virtual Account
-              </span>
-              <div className="flex items-center justify-center gap-2">
-                <code className="text-base sm:text-lg font-mono font-extrabold text-ink-primary bg-white px-4 py-2 rounded-xl border border-slate-200">
-                  {payment.va_number}
-                </code>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  onClick={handleOpenMidtransSnap}
+                  disabled={!snapReady && !payment.checkout_url}
+                  leftIcon={<CreditCard className="w-4 h-4" />}
+                >
+                  Bayar via Midtrans Sekarang
+                </Button>
                 <Button
                   variant="outline"
-                  size="sm"
-                  onClick={handleCopyVa}
-                  leftIcon={
-                    copied ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )
-                  }
+                  size="lg"
+                  isLoading={processing}
+                  onClick={handleSyncMidtrans}
+                  leftIcon={<RefreshCw className="w-4 h-4" />}
                 >
-                  {copied ? 'Tersalin' : 'Salin'}
+                  Cek Status
                 </Button>
               </div>
-              <p className="text-[11px] text-ink-secondary">
-                Pembayaran diverifikasi otomatis sesaat setelah transfer berhasil.
-              </p>
-            </div>
-          )}
 
-          {/* Sandbox Simulation Card */}
-          <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
-              <CreditCard className="w-4 h-4 text-amber-700" />
-              <span>Simulasi Pembayaran (Sandbox Gateway)</span>
+              {payment.checkout_url && (
+                <a
+                  href={payment.checkout_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
+                >
+                  <span>Atau buka halaman pembayaran Midtrans di tab baru</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
-            <p className="text-[11px] text-amber-800 leading-relaxed">
-              Klik tombol di bawah ini untuk mensimulasikan notifikasi webhook pembayaran lunas seketika dari payment gateway.
-            </p>
-            <Button
-              variant="primary"
-              size="md"
-              fullWidth
-              isLoading={processing}
-              loadingText="Menjalankan Webhook..."
-              onClick={handleSimulatePayment}
-              leftIcon={<CheckCircle2 className="w-4 h-4" />}
-              className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700"
-            >
-              Bayar Sekarang (Simulasi Lunas)
-            </Button>
-          </div>
+          ) : (
+            <>
+              {/* Interactive Method Tabs */}
+              {payment.va_number && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-surface-bg border border-slate-200/70">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('qris')}
+                    className={cn(
+                      'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5',
+                      activeTab === 'qris'
+                        ? 'bg-white text-brand-700 shadow-2xs'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    )}
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    QRIS Instan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('va')}
+                    className={cn(
+                      'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5',
+                      activeTab === 'va'
+                        ? 'bg-white text-brand-700 shadow-2xs'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    )}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    Virtual Account
+                  </button>
+                </div>
+              )}
+
+              {/* Method Body */}
+              {activeTab === 'qris' ? (
+                <div className="p-5 bg-surface-bg rounded-2xl border border-slate-200/80 space-y-4 text-center animate-fade-in">
+                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-ink-primary">
+                    <QrCode className="w-4 h-4 text-brand-600" />
+                    <span>Pindai QRIS (Semua E-Wallet &amp; Mobile Banking)</span>
+                  </div>
+
+                  <div className="inline-block p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
+                        payment.qr_code || `BELIIN-PAY-${payment.payment_reference}`
+                      )}`}
+                      alt="QRIS Payment"
+                      className="w-44 h-44 object-contain mx-auto"
+                    />
+                  </div>
+                  <p className="text-[11px] text-ink-secondary">
+                    Mendukung GoPay, OVO, DANA, ShopeePay, dan seluruh Mobile Banking QRIS.
+                  </p>
+                </div>
+              ) : (
+                <div className="p-5 bg-surface-bg rounded-2xl border border-slate-200/80 space-y-4 text-center animate-fade-in">
+                  <span className="text-xs font-bold text-ink-primary block">
+                    Transfer ke Nomor Virtual Account
+                  </span>
+                  <div className="flex items-center justify-center gap-2">
+                    <code className="text-base sm:text-lg font-mono font-extrabold text-ink-primary bg-white px-4 py-2 rounded-xl border border-slate-200">
+                      {payment.va_number}
+                    </code>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyVa}
+                      leftIcon={
+                        copied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )
+                      }
+                    >
+                      {copied ? 'Tersalin' : 'Salin'}
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary">
+                    Pembayaran diverifikasi otomatis sesaat setelah transfer berhasil.
+                  </p>
+                </div>
+              )}
+
+              {/* Sandbox Simulation Card */}
+              <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                  <CreditCard className="w-4 h-4 text-amber-700" />
+                  <span>Simulasi Pembayaran (Sandbox Gateway)</span>
+                </div>
+                <p className="text-[11px] text-amber-800 leading-relaxed">
+                  Klik tombol di bawah ini untuk mensimulasikan notifikasi webhook pembayaran lunas seketika dari payment gateway.
+                </p>
+                <Button
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  isLoading={processing}
+                  loadingText="Menjalankan Webhook..."
+                  onClick={handleSimulatePayment}
+                  leftIcon={<CheckCircle2 className="w-4 h-4" />}
+                  className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700"
+                >
+                  Bayar Sekarang (Simulasi Lunas)
+                </Button>
+              </div>
+            </>
+          )}
 
           <div className="pt-1 flex items-center justify-center gap-1.5 text-[11px] text-ink-secondary">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />

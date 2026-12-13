@@ -26,7 +26,7 @@ import { Button, useToast } from '../components/ui';
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { login } = useAuthStore();
+  const { login, isAuthenticated, user } = useAuthStore();
   const toast = useToast();
 
   const [email, setEmail] = useState('');
@@ -73,6 +73,26 @@ export const LoginPage: React.FC = () => {
       navigate('/');
     }
   };
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      if (redirectParam) {
+        navigate(redirectParam, { replace: true });
+      } else if (user.roles?.includes('admin')) {
+        navigate('/admin', { replace: true });
+      } else if (user.roles?.includes('finance')) {
+        navigate('/finance', { replace: true });
+      } else if (user.roles?.includes('moderator')) {
+        navigate('/moderation', { replace: true });
+      } else if (user.roles?.includes('anterin_operator') || user.roles?.includes('courier')) {
+        navigate('/logistics', { replace: true });
+      } else if (user.roles?.includes('seller') && !user.roles?.includes('buyer')) {
+        navigate('/seller/dashboard', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    }
+  }, [isAuthenticated, user, redirectParam, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

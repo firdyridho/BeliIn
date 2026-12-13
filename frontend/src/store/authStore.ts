@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { User, UserAddress } from '../types';
+import { apiClient } from '../api/client';
 
 interface AuthState {
   token: string | null;
@@ -9,6 +10,7 @@ interface AuthState {
   login: (token: string, user: User) => void;
   setUser: (user: User) => void;
   setSelectedAddress: (address: UserAddress | null) => void;
+  hydrateSession: () => Promise<void>;
   logout: () => void;
 }
 
@@ -42,6 +44,20 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setSelectedAddress: (address) => {
     set({ selectedAddress: address });
+  },
+
+  hydrateSession: async () => {
+    const token = localStorage.getItem('beliin_token');
+    if (!token) return;
+    try {
+      const res = await apiClient.get<{ data: User }>('/auth/me');
+      if (res.data?.data) {
+        localStorage.setItem('beliin_user', JSON.stringify(res.data.data));
+        set({ user: res.data.data, isAuthenticated: true });
+      }
+    } catch {
+      // Keep cached session on transient network/server errors; 401 is handled by interceptor
+    }
   },
 
   logout: () => {

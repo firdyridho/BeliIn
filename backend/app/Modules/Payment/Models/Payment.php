@@ -16,6 +16,9 @@ class Payment extends Model
         'order_id',
         'provider',
         'provider_payment_id',
+        'snap_token',
+        'checkout_url',
+        'gateway_payload_json',
         'payment_method',
         'amount',
         'currency',
@@ -28,6 +31,7 @@ class Payment extends Model
     {
         return [
             'amount' => 'integer',
+            'gateway_payload_json' => 'array',
             'expires_at' => 'datetime',
             'paid_at' => 'datetime',
         ];

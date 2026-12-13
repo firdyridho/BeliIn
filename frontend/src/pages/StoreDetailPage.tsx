@@ -5,6 +5,7 @@ import { catalogApi } from '../api/catalog';
 import { Product, Store } from '../types';
 import { ProductCard } from '../components/catalog/ProductCard';
 import { EmptyState, Skeleton } from '../components/ui';
+import { resolveMediaUrl } from '../utils/media';
 
 export const StoreDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -77,12 +78,29 @@ export const StoreDetailPage: React.FC = () => {
         </Link>
       </div>
 
-      {/* Store Profile Header */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-card">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+      {/* Store Profile Header & Banner */}
+      <section className="bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-card">
+        <div className="h-36 sm:h-52 w-full bg-gradient-to-r from-brand-700 via-brand-600 to-anterin-600 relative overflow-hidden">
+          {store.banner_path && (
+            <img
+              src={resolveMediaUrl(store.banner_path)}
+              alt={`Banner ${store.name}`}
+              className="w-full h-full object-cover"
+            />
+          )}
+        </div>
+        <div className="p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-              <StoreIcon className="w-8 h-8" />
+            <div className="w-16 h-16 sm:w-20 sm:h-20 -mt-12 sm:-mt-14 relative z-10 rounded-2xl bg-white border-4 border-white text-brand-600 flex items-center justify-center shrink-0 shadow-md overflow-hidden">
+              {store.logo_path ? (
+                <img
+                  src={resolveMediaUrl(store.logo_path)}
+                  alt={store.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <StoreIcon className="w-8 h-8" />
+              )}
             </div>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">

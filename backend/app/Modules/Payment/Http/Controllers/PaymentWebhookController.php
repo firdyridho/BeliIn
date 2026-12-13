@@ -18,7 +18,7 @@ class PaymentWebhookController extends Controller
 
     public function handle(Request $request, string $provider): JsonResponse
     {
-        $result = $this->paymentService->handleWebhook($request);
+        $result = $this->paymentService->handleWebhook($request, $provider);
 
         return $this->successResponse($result, 'Webhook processed successfully');
     }

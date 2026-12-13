@@ -366,8 +366,13 @@ memiliki kompensasi aman.
   POST              `/webhooks/payments/{provider}`       Provider          Webhook provider
                                                           signature         
 
+  POST              `/payments/{idOrRef}/sync`            Buyer             Sinkronisasi status
+                                                                            Midtrans Snap aktif
+
   GET               `/orders/{orderId}`                   Buyer             Detail order
   -------------------------------------------------------------------------------------------
+
+> **Implementasi Gateway Aktif:** Mendukung **Midtrans Snap** (`PAYMENT_DRIVER=midtrans` atau `auto` bila `MIDTRANS_SERVER_KEY` terisi) dengan verifikasi webhook SHA-512 pada `POST /webhooks/payment/midtrans`, serta fallback **SimulatedPaymentGateway** (`POST /payments/{idOrRef}/simulate-pay`) saat mode sandbox lokal tanpa API key.
 
 Webhook: - Verifikasi signature dari provider. - Validasi nominal,
 currency, merchant reference, dan status. - Simpan event provider. -

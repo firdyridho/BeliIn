@@ -5,6 +5,7 @@ import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { MobileBottomNav, ScrollToTopButton } from './components/common/MobileBottomNav';
 import { ToastProvider } from './components/ui';
+import { useAuthStore } from './store/authStore';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -44,6 +45,11 @@ const ScrollManager: React.FC = () => {
 
 const AppShell: React.FC = () => {
   const { pathname } = useLocation();
+  const hydrateSession = useAuthStore((s) => s.hydrateSession);
+
+  useEffect(() => {
+    hydrateSession();
+  }, [hydrateSession]);
   const isStandaloneRoute =
     pathname.startsWith('/seller') ||
     pathname.startsWith('/admin') ||

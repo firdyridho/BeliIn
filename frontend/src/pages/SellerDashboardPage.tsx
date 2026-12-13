@@ -28,6 +28,8 @@ import {
   MessageSquare,
   MapPin,
   Crosshair,
+  ImagePlus,
+  Upload,
 } from 'lucide-react';
 import { sellerApi } from '../api/seller';
 import { ordersApi } from '../api/orders';
@@ -47,7 +49,7 @@ import {
 } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
 import { acquireAccuratePosition } from '../utils/gps';
-import { resolveMediaUrl } from '../utils/media';
+import { compressImageIfNeeded, resolveMediaUrl } from '../utils/media';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { SellerLayout, SellerSection } from '../components/seller/SellerLayout';
 import { SellerProductEditor } from '../components/seller/SellerProductEditor';
@@ -119,6 +121,9 @@ export const SellerDashboardPage: React.FC = () => {
   // Store Settings Form
   const [editStoreName, setEditStoreName] = useState('');
   const [editStoreDesc, setEditStoreDesc] = useState('');
+  const [editStoreLogo, setEditStoreLogo] = useState('');
+  const [editStoreBanner, setEditStoreBanner] = useState('');
+  const [uploadingStoreMedia, setUploadingStoreMedia] = useState<'logo' | 'banner' | null>(null);
   const [editStoreCity, setEditStoreCity] = useState('Jakarta Selatan');
   const [editStoreProvince, setEditStoreProvince] = useState('DKI Jakarta');
   const [editStoreAddress, setEditStoreAddress] = useState('');
@@ -160,6 +165,8 @@ export const SellerDashboardPage: React.FC = () => {
       if (storeData) {
         setEditStoreName(storeData.name || '');
         setEditStoreDesc(storeData.description || '');
+        setEditStoreLogo(storeData.logo_path || '');
+        setEditStoreBanner(storeData.banner_path || '');
         setEditStoreCity(storeData.city || 'Jakarta Selatan');
         setEditStoreProvince(storeData.province || 'DKI Jakarta');
         setEditStoreAddress(storeData.address_line || '');
@@ -237,6 +244,8 @@ export const SellerDashboardPage: React.FC = () => {
       const res = await sellerApi.updateStore({
         name: editStoreName.trim(),
         description: editStoreDesc.trim(),
+        logo_path: editStoreLogo.trim() || undefined,
+        banner_path: editStoreBanner.trim() || undefined,
         city: editStoreCity.trim() || undefined,
         province: editStoreProvince.trim() || undefined,
         address_line: editStoreAddress.trim() || undefined,
@@ -244,11 +253,38 @@ export const SellerDashboardPage: React.FC = () => {
         longitude: parsedLng !== null && !Number.isNaN(parsedLng) ? parsedLng : null,
       });
       setStore(res.data);
-      toast.success('Profil & lokasi GPS toko berhasil diperbarui.');
+      toast.success('Desain, profil & lokasi GPS toko berhasil diperbarui.');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal memperbarui profil toko.');
     } finally {
       setSavingStore(false);
+    }
+  };
+
+  const handleUploadStoreMedia = async (kind: 'logo' | 'banner', file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('File harus berupa gambar (JPG, PNG, atau WEBP).');
+      return;
+    }
+    setUploadingStoreMedia(kind);
+    try {
+      const prepared = await compressImageIfNeeded(file);
+      const res = await sellerApi.uploadImage(prepared, 'stores');
+      const uploadedUrl = res.data?.url || res.data?.path;
+      if (uploadedUrl) {
+        if (kind === 'logo') setEditStoreLogo(uploadedUrl);
+        else setEditStoreBanner(uploadedUrl);
+        toast.success(
+          kind === 'logo'
+            ? 'Foto profil toko terunggah! Klik Simpan Perubahan untuk menerapkan.'
+            : 'Banner toko terunggah! Klik Simpan Perubahan untuk menerapkan.'
+        );
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengunggah gambar toko.');
+    } finally {
+      setUploadingStoreMedia(null);
     }
   };
 
@@ -1802,12 +1838,70 @@ export const SellerDashboardPage: React.FC = () => {
 
           {/* ================= SETTINGS SECTION ================= */}
           {activeSection === 'settings' && (
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-card max-w-xl space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-card max-w-2xl space-y-5">
               <div>
-                <h3 className="text-base font-bold text-ink-primary">Pengaturan Profil Toko</h3>
+                <h3 className="text-base font-bold text-ink-primary">Desain &amp; Profil Toko</h3>
                 <p className="text-xs text-ink-secondary mt-0.5">
-                  Perbarui identitas toko yang tampil kepada pembeli di halaman produk &amp; katalog.
+                  Kustomisasi foto profil, banner etalase, deskripsi, dan titik pickup GPS toko Anda.
                 </p>
+              </div>
+
+              {/* Live Storefront Design Preview */}
+              <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
+                <div className="relative h-32 sm:h-40 bg-gradient-to-r from-brand-700 via-brand-600 to-anterin-600 overflow-hidden">
+                  {editStoreBanner && (
+                    <img
+                      src={resolveMediaUrl(editStoreBanner)}
+                      alt="Preview Banner Toko"
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                  <label className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-ink-primary text-[11px] font-bold shadow-sm cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5 text-brand-600" />
+                    <span>{uploadingStoreMedia === 'banner' ? 'Mengunggah...' : 'Upload Banner Toko'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingStoreMedia !== null}
+                      onChange={(e) => handleUploadStoreMedia('banner', e.target.files?.[0])}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="px-4 pb-4 -mt-8 relative flex flex-wrap items-end justify-between gap-3">
+                  <div className="flex items-end gap-3">
+                    <div className="w-16 h-16 rounded-2xl bg-white border-2 border-white shadow-md overflow-hidden flex items-center justify-center shrink-0">
+                      {editStoreLogo ? (
+                        <img
+                          src={resolveMediaUrl(editStoreLogo)}
+                          alt="Preview Logo Toko"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Store className="w-7 h-7 text-brand-600" />
+                      )}
+                    </div>
+                    <div className="pt-8">
+                      <p className="text-sm font-extrabold text-ink-primary">
+                        {editStoreName || 'Nama Toko Anda'}
+                      </p>
+                      <p className="text-[11px] text-ink-secondary">{editStoreCity || 'Indonesia'}</p>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-ink-primary text-[11px] font-bold cursor-pointer transition-colors">
+                    <ImagePlus className="w-3.5 h-3.5 text-brand-600" />
+                    <span>{uploadingStoreMedia === 'logo' ? 'Mengunggah...' : 'Upload Foto Profil'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingStoreMedia !== null}
+                      onChange={(e) => handleUploadStoreMedia('logo', e.target.files?.[0])}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
 
               <form onSubmit={handleSaveStoreSettings} className="space-y-4">
