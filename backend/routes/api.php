@@ -12,6 +12,7 @@ use App\Modules\Catalog\Http\Controllers\PublicCatalogController;
 use App\Modules\Catalog\Http\Controllers\ReviewController;
 use App\Modules\Catalog\Http\Controllers\SellerProductController;
 use App\Modules\Chat\Http\Controllers\ChatController;
+use App\Modules\Chat\Http\Controllers\InternalCommsController;
 use App\Modules\Inventory\Http\Controllers\SellerInventoryController;
 use App\Modules\Order\Http\Controllers\CartController;
 use App\Modules\Order\Http\Controllers\CheckoutController;
@@ -132,6 +133,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/chat/conversations/{id}/messages', [ChatController::class, 'sendMessage']);
     Route::post('/chat/conversations/{id}/typing', [ChatController::class, 'setTyping']);
     Route::post('/chat/conversations/{id}/read', [ChatController::class, 'markRead']);
+
+    // Internal Management & Role-to-Role Comms (Separated from Buyer Chat)
+    Route::get('/internal-comms/recipients', [InternalCommsController::class, 'recipients']);
+    Route::get('/internal-comms/threads', [InternalCommsController::class, 'threads']);
+    Route::post('/internal-comms/send', [InternalCommsController::class, 'send']);
+    Route::get('/internal-comms/threads/{id}', [InternalCommsController::class, 'showThread']);
+    Route::post('/internal-comms/threads/{id}/reply', [InternalCommsController::class, 'reply']);
 });
 
 // Payment Webhook (Public with signature check)
@@ -173,6 +181,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/seller/payout-accounts/{id}/default', [SellerFinanceController::class, 'setDefaultPayoutAccount']);
     Route::delete('/seller/payout-accounts/{id}', [SellerFinanceController::class, 'destroyPayoutAccount']);
     Route::post('/seller/payouts', [SellerFinanceController::class, 'requestPayout']);
+    Route::get('/seller/payouts/{id}/invoice', [SellerFinanceController::class, 'payoutInvoice']);
 
     // Seller Reviews & Return Management
     Route::get('/seller/reviews', [ReviewController::class, 'sellerIndex']);
@@ -260,6 +269,7 @@ Route::prefix('finance')->middleware(['auth:sanctum', 'role:finance,admin'])->gr
     Route::get('/ledger', [FinanceDashboardController::class, 'ledger']);
     Route::get('/payouts', [FinanceDashboardController::class, 'payouts']);
     Route::get('/payouts/{id}', [FinanceDashboardController::class, 'showPayout']);
+    Route::get('/payouts/{id}/invoice', [SellerFinanceController::class, 'payoutInvoice']);
     Route::post('/payouts/{id}/approve', [FinanceDashboardController::class, 'approvePayout']);
     Route::post('/payouts/{id}/reject', [FinanceDashboardController::class, 'rejectPayout']);
     Route::get('/returns', [FinanceDashboardController::class, 'returns']);

@@ -127,8 +127,11 @@ export const StoreDetailPage: React.FC = () => {
                 <span className="inline-flex items-center gap-1">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                   <strong className="text-ink-primary">
-                    {store.rating_summary && store.rating_summary > 0 ? store.rating_summary : 'Baru'}
+                    {store.rating_summary && store.rating_summary > 0
+                      ? `${Number(store.rating_summary).toFixed(1)} / 5.0`
+                      : 'Baru'}
                   </strong>
+                  <span>({store.total_reviews ?? 0} ulasan overall)</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <ShoppingBag className="w-3.5 h-3.5 text-slate-400" />

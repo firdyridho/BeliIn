@@ -1,7 +1,9 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { Percent, Megaphone, Plus, Trash2, Upload, Tag } from 'lucide-react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { Percent, Megaphone, Plus, Trash2, Upload, Tag, Search, CheckSquare, Square } from 'lucide-react';
 import { promotionsApi, SellerAdRecord, PromoEventItem } from '../../api/promotions';
 import { Product } from '../../types';
+import { formatRupiah } from '../../utils/formatters';
+import { resolveMediaUrl } from '../../utils/media';
 import { Skeleton, useToast, cn } from '../ui';
 
 interface SellerPromotionsPanelProps {
@@ -18,8 +20,9 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
   const [events, setEvents] = useState<PromoEventItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Discount form
-  const [discProductId, setDiscProductId] = useState<number>(products[0]?.id || 0);
+  // Discount searchable multi-picker state
+  const [productSearch, setProductSearch] = useState('');
+  const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
   const [discPercent, setDiscPercent] = useState<number>(15);
   const [discEndsAt, setDiscEndsAt] = useState(() => {
     const d = new Date(Date.now() + 5 * 86400_000);
@@ -36,11 +39,32 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
   const [uploading, setUploading] = useState(false);
   const [savingAd, setSavingAd] = useState(false);
 
-  useEffect(() => {
-    if (!discProductId && products.length > 0) {
-      setDiscProductId(products[0].id);
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.slug?.toLowerCase().includes(q) ||
+        p.variants?.some((v) => v.sku?.toLowerCase().includes(q))
+    );
+  }, [products, productSearch]);
+
+  const toggleProductSelect = (id: number) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    const filteredIds = filteredProducts.map((p) => p.id);
+    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedProductIds.includes(id));
+    if (allSelected) {
+      setSelectedProductIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
+    } else {
+      setSelectedProductIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
     }
-  }, [products, discProductId]);
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -64,14 +88,26 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
 
   const handleSaveDiscount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!discProductId) return;
+    if (selectedProductIds.length === 0) {
+      toast.error('Pilih minimal 1 produk dari daftar terlebih dahulu.');
+      return;
+    }
     setSavingDisc(true);
     try {
-      await promotionsApi.sellerUpdateProductDiscount(discProductId, {
-        discount_percent: discPercent,
-        discount_ends_at: discEndsAt ? new Date(discEndsAt).toISOString() : null,
-      });
-      toast.success('Diskon produk berhasil diaktifkan!');
+      await Promise.all(
+        selectedProductIds.map((pid) =>
+          promotionsApi.sellerUpdateProductDiscount(pid, {
+            discount_percent: discPercent,
+            discount_ends_at: discEndsAt ? new Date(discEndsAt).toISOString() : null,
+          })
+        )
+      );
+      toast.success(
+        discPercent > 0
+          ? `Diskon ${discPercent}% berhasil diterapkan ke ${selectedProductIds.length} produk!`
+          : `Diskon berhasil dihapus dari ${selectedProductIds.length} produk.`
+      );
+      setSelectedProductIds([]);
       onRefreshProducts?.();
     } catch {
       toast.error('Gagal mengatur diskon produk.');
@@ -129,7 +165,6 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Active Admin Events Banner */}
       {events.length > 0 && (
         <div className="rounded-2xl bg-gradient-to-r from-brand-50 to-indigo-50 border border-brand-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -149,32 +184,103 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* 1. Product Discount Manager */}
+        {/* 1. Searchable Multi-Product Discount Picker */}
         <form
           onSubmit={handleSaveDiscount}
           className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-card"
         >
-          <h3 className="text-sm font-extrabold text-ink-primary flex items-center gap-2">
-            <Percent className="w-4 h-4 text-rose-600" />
-            <span>Atur Diskon Produk Toko</span>
-          </h3>
-          <div>
-            <label className="block text-xs font-bold text-ink-secondary mb-1">Pilih Produk</label>
-            <select
-              value={discProductId}
-              onChange={(e) => setDiscProductId(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
-            >
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} {p.discount_percent ? `(Diskon aktif: -${p.discount_percent}%)` : ''}
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-ink-primary flex items-center gap-2">
+              <Percent className="w-4 h-4 text-rose-600" />
+              <span>Atur Diskon Produk Toko</span>
+            </h3>
+            <span className="text-[11px] font-bold text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-full">
+              {selectedProductIds.length} dipilih
+            </span>
           </div>
+
+          {/* Search input + select all */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Cari nama produk atau SKU..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-brand-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={toggleSelectAllFiltered}
+                className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[11px] font-bold text-ink-primary whitespace-nowrap"
+              >
+                {filteredProducts.length > 0 && filteredProducts.every((p) => selectedProductIds.includes(p.id))
+                  ? 'Batal Semua'
+                  : 'Pilih Semua'}
+              </button>
+            </div>
+
+            {/* Scrollable Searchable Product List */}
+            <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/40">
+              {filteredProducts.length === 0 ? (
+                <p className="p-4 text-center text-xs text-ink-secondary">
+                  Tidak ada produk yang cocok dengan pencarian.
+                </p>
+              ) : (
+                filteredProducts.map((p) => {
+                  const checked = selectedProductIds.includes(p.id);
+                  const img = resolveMediaUrl((p as any).primary_image || (p.images?.[0] as any)?.file_path || p.images?.[0]?.image_url);
+                  const price = p.min_price || p.base_price || 0;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => toggleProductSelect(p.id)}
+                      className={cn(
+                        'w-full px-3 py-2.5 flex items-center gap-2.5 text-left transition-colors',
+                        checked ? 'bg-brand-50/80' : 'hover:bg-white'
+                      )}
+                    >
+                      {checked ? (
+                        <CheckSquare className="w-4 h-4 text-brand-600 shrink-0" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-300 shrink-0" />
+                      )}
+                      {img ? (
+                        <img
+                          src={img}
+                          alt={p.name}
+                          className="w-8 h-8 rounded-lg object-cover bg-slate-100 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-lg bg-slate-200 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-ink-primary truncate">{p.name}</p>
+                        <p className="text-[11px] text-ink-secondary">
+                          {formatRupiah(price)}
+                          {(p.discount_percent ?? 0) > 0 && (
+                            <span className="ml-1.5 text-rose-600 font-bold">
+                              • Diskon aktif -{p.discount_percent}%
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-ink-secondary mb-1">Diskon (%)</label>
+              <label className="block text-xs font-bold text-ink-secondary mb-1">
+                Diskon (%) — 0 untuk hapus
+              </label>
               <input
                 type="number"
                 min={0}
@@ -194,19 +300,22 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
               />
             </div>
           </div>
+
           <button
             type="submit"
-            disabled={savingDisc || !discProductId}
-            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+            disabled={savingDisc || selectedProductIds.length === 0}
+            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold"
           >
-            {savingDisc ? 'Menyimpan...' : 'Terapkan Diskon Produk'}
+            {savingDisc
+              ? 'Menyimpan...'
+              : `Terapkan Diskon ke ${selectedProductIds.length} Produk`}
           </button>
         </form>
 
         {/* 2. Seller Ad / Banner Creator */}
         <form
           onSubmit={handleCreateAd}
-          className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5 shadow-card"
+          className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5 shadow-card h-fit"
         >
           <h3 className="text-sm font-extrabold text-ink-primary flex items-center gap-2">
             <Megaphone className="w-4 h-4 text-brand-600" />
@@ -220,6 +329,16 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
               value={adTitle}
               onChange={(e) => setAdTitle(e.target.value)}
               placeholder="Contoh: Promo Spesial Toko Kami Diskon 30%"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-ink-secondary mb-1">Subjudul (Opsional)</label>
+            <input
+              type="text"
+              value={adSubtitle}
+              onChange={(e) => setAdSubtitle(e.target.value)}
+              placeholder="Penawaran singkat..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
             />
           </div>

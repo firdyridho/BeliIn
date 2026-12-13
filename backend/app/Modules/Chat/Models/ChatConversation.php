@@ -17,9 +17,13 @@ class ChatConversation extends Model
         'user_id',
         'store_id',
         'assigned_moderator_id',
+        'recipient_user_id',
         'conversation_type',
+        'sender_role',
+        'target_role',
         'subject',
         'status',
+        'allow_reply',
         'last_message_preview',
         'last_message_at',
         'user_typing_until',
@@ -29,10 +33,16 @@ class ChatConversation extends Model
     protected function casts(): array
     {
         return [
+            'allow_reply' => 'boolean',
             'last_message_at' => 'datetime',
             'user_typing_until' => 'datetime',
             'peer_typing_until' => 'datetime',
         ];
+    }
+
+    public function recipient(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recipient_user_id');
     }
 
     public function user(): BelongsTo

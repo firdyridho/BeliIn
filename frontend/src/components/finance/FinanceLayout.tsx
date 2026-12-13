@@ -11,6 +11,7 @@ import {
   LogOut,
   Search,
   Wallet,
+  Megaphone,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
@@ -23,7 +24,8 @@ export type FinanceSection =
   | 'returns'
   | 'payouts'
   | 'reconciliation'
-  | 'reports';
+  | 'reports'
+  | 'internal_comms';
 
 interface FinanceLayoutProps {
   activeSection: FinanceSection;
@@ -65,6 +67,10 @@ const SECTION_TITLES: Record<FinanceSection, { title: string; subtitle: string }
     title: 'Laporan Keuangan & Ekspor',
     subtitle: 'Filter kinerja keuangan per periode, toko, atau kategori dan unduh CSV atau cetak PDF',
   },
+  internal_comms: {
+    title: 'Pesan Manajemen & Seller',
+    subtitle: 'Kirim pesan atau pemberitahuan ke Seller, Moderator, dan Admin',
+  },
 };
 
 export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
@@ -103,6 +109,7 @@ export const FinanceLayout: React.FC<FinanceLayoutProps> = ({
     },
     { id: 'reconciliation', label: 'Rekonsiliasi & Ledger', icon: Scale },
     { id: 'reports', label: 'Laporan Keuangan', icon: FileSpreadsheet },
+    { id: 'internal_comms', label: 'Pesan Manajemen', icon: Megaphone },
   ];
 
   const handleSelect = (section: FinanceSection) => {

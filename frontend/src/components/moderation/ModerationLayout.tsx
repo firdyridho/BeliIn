@@ -10,13 +10,14 @@ import {
   Search,
   ShieldCheck,
   Headphones,
+  Megaphone,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
 import { cn } from '../ui';
 
-export type ModerationSection = 'overview' | 'products' | 'reviews' | 'disputes' | 'support_chat';
+export type ModerationSection = 'overview' | 'products' | 'reviews' | 'disputes' | 'support_chat' | 'internal_comms';
 
 interface ModerationLayoutProps {
   activeSection: ModerationSection;
@@ -50,6 +51,10 @@ const SECTION_TITLES: Record<ModerationSection, { title: string; subtitle: strin
     title: 'Live Chat Help Center',
     subtitle: 'Bantu pertanyaan & kendala pengguna dari Help Center secara realtime',
   },
+  internal_comms: {
+    title: 'Pesan Manajemen & Role',
+    subtitle: 'Kirim notifikasi/pesan ke Pembeli, Seller, Finance, dan Admin',
+  },
 };
 
 export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
@@ -78,6 +83,7 @@ export const ModerationLayout: React.FC<ModerationLayoutProps> = ({
       badge: disputedCount > 0 ? disputedCount : undefined,
     },
     { id: 'support_chat', label: 'Live Chat Help Center', icon: Headphones },
+    { id: 'internal_comms', label: 'Pesan Manajemen', icon: Megaphone },
   ];
 
   const handleSelect = (section: ModerationSection) => {

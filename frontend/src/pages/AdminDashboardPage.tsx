@@ -39,6 +39,7 @@ import { GlobalReturnPolicy } from '../types';
 import { formatRupiah, formatDate } from '../utils/formatters';
 import { AdminLayout, AdminSection } from '../components/admin/AdminLayout';
 import { AdminPromotionsPanel } from '../components/admin/AdminPromotionsPanel';
+import { InternalCommsPanel } from '../components/common/InternalCommsPanel';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Button, ConfirmDialog, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
@@ -1334,6 +1335,8 @@ export const AdminDashboardPage: React.FC = () => {
           )}
 
           {activeSection === 'promotions' && <AdminPromotionsPanel />}
+
+          {activeSection === 'internal_comms' && <InternalCommsPanel />}
         </>
       )}
 

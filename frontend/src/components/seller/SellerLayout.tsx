@@ -23,6 +23,7 @@ import {
 import { Store, User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { WorkspaceMobileBottomNav } from '../common/WorkspaceMobileBottomNav';
+import { resolveMediaUrl } from '../../utils/media';
 import { cn } from '../ui';
 
 export type SellerSection =
@@ -35,6 +36,7 @@ export type SellerSection =
   | 'reviews'
   | 'promotions'
   | 'chat'
+  | 'internal_comms'
   | 'finance'
   | 'cards'
   | 'settings';
@@ -106,6 +108,10 @@ const SECTION_TITLES: Record<SellerSection, { title: string; subtitle: string }>
     title: 'Chat Pembeli Realtime',
     subtitle: 'Balas pesan pembeli secara langsung dengan status baca centang biru & indikator mengetik',
   },
+  internal_comms: {
+    title: 'Pesan Manajemen & Notifikasi',
+    subtitle: 'Komunikasi terpisah dengan Admin, Moderator, dan Finance',
+  },
 };
 
 export const SellerLayout: React.FC<SellerLayoutProps> = ({
@@ -167,6 +173,7 @@ export const SellerLayout: React.FC<SellerLayoutProps> = ({
         },
         { id: 'promotions', label: 'Diskon & Iklan', icon: Megaphone },
         { id: 'chat', label: 'Chat Pembeli', icon: MessageCircle },
+        { id: 'internal_comms', label: 'Pesan Manajemen', icon: StoreIcon },
       ],
     },
     {
@@ -235,8 +242,16 @@ export const SellerLayout: React.FC<SellerLayoutProps> = ({
       {store && (
         <div className="px-4 py-3 border-b border-slate-100">
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center shrink-0">
-              <StoreIcon className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-lg bg-brand-600 text-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
+              {store.logo_path ? (
+                <img
+                  src={resolveMediaUrl(store.logo_path)}
+                  alt={store.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <StoreIcon className="w-4 h-4" />
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-ink-primary truncate">{store.name}</p>

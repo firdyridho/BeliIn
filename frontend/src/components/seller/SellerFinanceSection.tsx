@@ -12,9 +12,12 @@ import {
   Search,
   CheckCircle2,
   XCircle,
+  FileText,
 } from 'lucide-react';
 import { SellerFinanceResponse } from '../../types';
 import { sellerApi } from '../../api/seller';
+import { internalCommsApi, PayoutInvoiceData } from '../../api/internalComms';
+import { PayoutInvoiceModal } from './PayoutInvoiceModal';
 import { formatRupiah, formatDate } from '../../utils/formatters';
 import { Button, useToast, cn } from '../ui';
 
@@ -33,6 +36,20 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
   const { summary, monthly_series, payout_accounts, payouts = [], recent_transactions } = finance;
 
   const [txTypeFilter, setTxTypeFilter] = useState<'all' | 'sale' | 'payout' | 'adjustment'>('all');
+  const [invoiceData, setInvoiceData] = useState<PayoutInvoiceData | null>(null);
+  const [loadingInvoiceId, setLoadingInvoiceId] = useState<number | null>(null);
+
+  const handleOpenInvoice = async (payoutId: number) => {
+    setLoadingInvoiceId(payoutId);
+    try {
+      const res = await internalCommsApi.getSellerPayoutInvoice(payoutId);
+      setInvoiceData(res.data);
+    } catch {
+      toast.error('Gagal memuat invoice penarikan dana.');
+    } finally {
+      setLoadingInvoiceId(null);
+    }
+  };
   const [txSearch, setTxSearch] = useState('');
 
   const filteredTransactions = useMemo(() => {
@@ -415,6 +432,7 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                   <th className="px-4 py-3 text-right">Dana Diterima</th>
                   <th className="px-4 py-3">Status &amp; Catatan</th>
                   <th className="px-4 py-3">Tanggal</th>
+                  <th className="px-4 py-3 text-right">Invoice</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -474,6 +492,17 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
                     </td>
                     <td className="px-4 py-3 text-[11px] text-ink-secondary whitespace-nowrap">
                       {p.processed_at ? formatDate(p.processed_at) : p.created_at ? formatDate(p.created_at) : '-'}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInvoice(p.id)}
+                        disabled={loadingInvoiceId === p.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-[11px] transition-colors"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>{loadingInvoiceId === p.id ? '...' : 'Invoice'}</span>
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -624,6 +653,8 @@ export const SellerFinanceSection: React.FC<SellerFinanceSectionProps> = ({
           </div>
         )}
       </div>
+
+      <PayoutInvoiceModal invoice={invoiceData} onClose={() => setInvoiceData(null)} />
     </div>
   );
 };

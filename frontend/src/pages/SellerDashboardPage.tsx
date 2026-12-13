@@ -58,6 +58,7 @@ import { SellerCardsSection } from '../components/seller/SellerCardsSection';
 import { SellerFinanceSection } from '../components/seller/SellerFinanceSection';
 import { SellerPromotionsPanel } from '../components/seller/SellerPromotionsPanel';
 import { ChatWorkspace } from '../components/chat/ChatWorkspace';
+import { InternalCommsPanel } from '../components/common/InternalCommsPanel';
 import { Button, ConfirmDialog, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
 const EMPTY_FINANCE: SellerFinanceResponse = {
@@ -1832,6 +1833,9 @@ export const SellerDashboardPage: React.FC = () => {
               emptyDescription="Pesan dari pembeli yang bertanya tentang produk atau toko Anda akan muncul secara realtime di sini."
             />
           )}
+
+          {/* ================= INTERNAL MANAGEMENT COMMS ================= */}
+          {activeSection === 'internal_comms' && <InternalCommsPanel />}
 
           {/* ================= FINANCE SECTION ================= */}
           {activeSection === 'finance' && (

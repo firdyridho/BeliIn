@@ -26,6 +26,7 @@ import { formatDate, formatRupiah } from '../utils/formatters';
 import { resolveMediaUrl } from '../utils/media';
 import { ModerationLayout, ModerationSection } from '../components/moderation/ModerationLayout';
 import { ChatWorkspace } from '../components/chat/ChatWorkspace';
+import { InternalCommsPanel } from '../components/common/InternalCommsPanel';
 import { Button, EmptyState, Modal, Skeleton, useToast, cn } from '../components/ui';
 
 export const ModerationDashboardPage: React.FC = () => {
@@ -875,6 +876,8 @@ export const ModerationDashboardPage: React.FC = () => {
               emptyDescription="Live chat dari pengguna di halaman Help Center akan tampil dan dapat dibalas langsung di sini."
             />
           )}
+
+          {activeSection === 'internal_comms' && <InternalCommsPanel />}
         </>
       )}
 

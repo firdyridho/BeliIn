@@ -20,6 +20,7 @@ import { FinancePayoutDetailPage } from '../components/finance/FinancePayoutDeta
 import { FinanceReconciliationSection } from '../components/finance/FinanceReconciliationSection';
 import { FinanceAdjustmentFormPage } from '../components/finance/FinanceAdjustmentFormPage';
 import { FinanceReportsSection } from '../components/finance/FinanceReportsSection';
+import { InternalCommsPanel } from '../components/common/InternalCommsPanel';
 import { Skeleton } from '../components/ui';
 
 const SECTION_ROUTE_MAP: Record<FinanceSection, string> = {
@@ -29,6 +30,7 @@ const SECTION_ROUTE_MAP: Record<FinanceSection, string> = {
   payouts: '/finance/payouts',
   reconciliation: '/finance/reconciliation',
   reports: '/finance/reports',
+  internal_comms: '/finance/internal-comms',
 };
 
 function resolveActiveSection(pathname: string): FinanceSection {
@@ -37,6 +39,7 @@ function resolveActiveSection(pathname: string): FinanceSection {
   if (pathname.startsWith('/finance/payouts')) return 'payouts';
   if (pathname.startsWith('/finance/reconciliation')) return 'reconciliation';
   if (pathname.startsWith('/finance/reports')) return 'reports';
+  if (pathname.startsWith('/finance/internal-comms')) return 'internal_comms';
   return 'overview';
 }
 
@@ -204,6 +207,7 @@ export const FinanceDashboardPage: React.FC = () => {
             element={<FinanceAdjustmentFormPage onCreated={loadFinanceData} />}
           />
           <Route path="reports" element={<FinanceReportsSection />} />
+          <Route path="internal-comms" element={<InternalCommsPanel />} />
           <Route path="*" element={<FinanceOverviewSection overview={overview} />} />
         </Routes>
       )}

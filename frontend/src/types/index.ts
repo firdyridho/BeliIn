@@ -66,6 +66,8 @@ export interface Store {
   banner_path?: string | null;
   status: string;
   rating_summary?: number;
+  total_reviews?: number;
+  rating_breakdown?: Record<string, number>;
 }
 
 export interface SellerApplication {

@@ -17,6 +17,7 @@ import {
   Coins,
   ExternalLink,
   Tag,
+  Megaphone,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
@@ -31,7 +32,8 @@ export type AdminSection =
   | 'users'
   | 'orders'
   | 'vouchers'
-  | 'promotions';
+  | 'promotions'
+  | 'internal_comms';
 
 interface AdminLayoutProps {
   activeSection: AdminSection;
@@ -77,6 +79,10 @@ const SECTION_TITLES: Record<AdminSection, { title: string; subtitle: string }> 
     title: 'Event, Banner & Iklan Beranda',
     subtitle: 'Kelola Flash Deal dengan timer, banner hero/split, serta pantau iklan toko Seller',
   },
+  internal_comms: {
+    title: 'Pesan & Notifikasi Manajemen',
+    subtitle: 'Kirim pesan 2 arah atau pengumuman 1 arah ke Seller, Finance, Moderator, dan Kurir',
+  },
 };
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
@@ -108,6 +114,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'orders', label: 'Semua Pesanan', icon: ShoppingCart },
     { id: 'vouchers', label: 'Voucher Promo', icon: Ticket },
     { id: 'promotions', label: 'Banner, Event & Iklan', icon: Tag },
+    { id: 'internal_comms', label: 'Pesan Manajemen', icon: Megaphone },
   ];
 
   const handleSelect = (section: AdminSection) => {

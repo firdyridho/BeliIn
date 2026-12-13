@@ -390,6 +390,41 @@ class SellerFinanceController extends Controller
         });
     }
 
+    public function payoutInvoice(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $isStaff = $user->hasRole('finance') || $user->hasRole('admin');
+        $payout = SellerPayout::with(['seller.user', 'seller.store', 'payoutAccount'])->findOrFail($id);
+
+        if (! $isStaff && $payout->seller?->user_id !== $user->id) {
+            return $this->errorResponse('Anda tidak memiliki akses ke invoice penarikan ini.', 403);
+        }
+
+        return $this->successResponse([
+            'invoice_number' => 'INV-WD-'.str_pad((string) $payout->id, 5, '0', STR_PAD_LEFT),
+            'reference_number' => $payout->reference_number,
+            'status' => $payout->status,
+            'issued_at' => $payout->created_at?->toISOString(),
+            'processed_at' => $payout->processed_at?->toISOString(),
+            'amount' => (int) $payout->amount,
+            'fee_amount' => (int) $payout->fee_amount,
+            'net_amount' => (int) $payout->net_amount,
+            'notes' => $payout->notes,
+            'store' => [
+                'name' => $payout->seller?->store?->name ?? 'Toko Mitra BeliIn',
+                'city' => $payout->seller?->store?->city ?? 'Indonesia',
+                'owner_name' => $payout->seller?->user?->name ?? '-',
+                'owner_email' => $payout->seller?->user?->email ?? '-',
+            ],
+            'payout_account' => [
+                'account_type' => $payout->payoutAccount?->account_type ?? 'bank',
+                'provider_name' => $payout->payoutAccount?->provider_name ?? '-',
+                'holder_name' => $payout->payoutAccount?->holder_name ?? '-',
+                'account_number_masked' => $payout->payoutAccount?->account_number_masked ?? '-',
+            ],
+        ], 'Invoice penarikan dana berhasil dimuat.');
+    }
+
     private function computeSellerFinancials(Seller $seller): array
     {
         return $this->commissionService->computeSellerFinancials($seller);

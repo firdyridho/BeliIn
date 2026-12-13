@@ -205,4 +205,95 @@ class PromotionsAndRealtimeChatTest extends TestCase
         ])->assertStatus(201)
             ->assertJsonPath('data.sender_role', 'moderator');
     }
+
+    public function test_internal_comms_one_way_vs_two_way_and_seller_payout_invoice(): void
+    {
+        $adminRole = Role::create(['name' => 'Admin', 'slug' => 'admin']);
+        $financeRole = Role::create(['name' => 'Finance', 'slug' => 'finance']);
+        $sellerRole = Role::create(['name' => 'Seller', 'slug' => 'seller']);
+        $buyerRole = Role::create(['name' => 'Buyer', 'slug' => 'buyer']);
+
+        $admin = User::factory()->create(['name' => 'Admin Utama']);
+        $admin->roles()->attach($adminRole->id);
+
+        $finance = User::factory()->create(['name' => 'Finance Staff']);
+        $finance->roles()->attach($financeRole->id);
+
+        $sellerUser = User::factory()->create(['name' => 'Seller Invoice']);
+        $sellerUser->roles()->attach($sellerRole->id);
+        $seller = Seller::create(['user_id' => $sellerUser->id, 'status' => 'verified', 'verified_at' => now()]);
+        Store::create([
+            'seller_id' => $seller->id,
+            'name' => 'Toko Invoice Keren',
+            'slug' => 'toko-invoice-keren',
+            'status' => 'active',
+        ]);
+
+        // 1) Admin sends one-way announcement to seller -> seller cannot reply (403)
+        $oneWayRes = $this->actingAs($admin, 'sanctum')->postJson('/api/v1/internal-comms/send', [
+            'target_role' => 'seller',
+            'recipient_user_id' => $sellerUser->id,
+            'subject' => 'Pembaruan Kebijakan Komisi',
+            'body' => 'Harap diperhatikan mulai bulan depan.',
+            'allow_reply' => false,
+        ])->assertStatus(201);
+
+        $oneWayId = $oneWayRes->json('data.threads.0.id');
+        $this->actingAs($sellerUser, 'sanctum')->postJson("/api/v1/internal-comms/threads/{$oneWayId}/reply", [
+            'body' => 'Coba balas pengumuman satu arah',
+        ])->assertStatus(403);
+
+        // 2) Finance sends two-way message to seller -> seller can reply (201)
+        $twoWayRes = $this->actingAs($finance, 'sanctum')->postJson('/api/v1/internal-comms/send', [
+            'target_role' => 'seller',
+            'recipient_user_id' => $sellerUser->id,
+            'subject' => 'Konfirmasi Rekening Payout',
+            'body' => 'Mohon cek rekening Anda.',
+            'allow_reply' => true,
+        ])->assertStatus(201);
+
+        $twoWayId = $twoWayRes->json('data.threads.0.id');
+        $this->actingAs($sellerUser, 'sanctum')->postJson("/api/v1/internal-comms/threads/{$twoWayId}/reply", [
+            'body' => 'Sudah kami cek, terima kasih tim Finance.',
+        ])->assertStatus(201);
+
+        // 3) Seller cannot send internal message to buyer directly via internal-comms (403)
+        $buyer = User::factory()->create();
+        $buyer->roles()->attach($buyerRole->id);
+        $this->actingAs($sellerUser, 'sanctum')->postJson('/api/v1/internal-comms/send', [
+            'target_role' => 'buyer',
+            'recipient_user_id' => $buyer->id,
+            'subject' => 'Promo',
+            'body' => 'Halo',
+            'allow_reply' => true,
+        ])->assertStatus(403);
+
+        // 4) Seller payout invoice endpoint returns structured invoice data
+        $account = \App\Modules\Seller\Models\SellerPayoutAccount::create([
+            'seller_id' => $seller->id,
+            'account_type' => 'bank',
+            'provider_name' => 'BCA',
+            'holder_name' => 'Seller Invoice',
+            'account_number_last4' => '8899',
+            'account_number_masked' => '****8899',
+            'is_default' => true,
+        ]);
+        $payout = \App\Modules\Seller\Models\SellerPayout::create([
+            'seller_id' => $seller->id,
+            'payout_account_id' => $account->id,
+            'reference_number' => 'WD-TEST-001',
+            'amount' => 500000,
+            'fee_amount' => 5000,
+            'net_amount' => 495000,
+            'status' => 'completed',
+            'processed_at' => now(),
+        ]);
+
+        $this->actingAs($sellerUser, 'sanctum')
+            ->getJson("/api/v1/seller/payouts/{$payout->id}/invoice")
+            ->assertStatus(200)
+            ->assertJsonPath('data.reference_number', 'WD-TEST-001')
+            ->assertJsonPath('data.net_amount', 495000)
+            ->assertJsonPath('data.store.name', 'Toko Invoice Keren');
+    }
 }
