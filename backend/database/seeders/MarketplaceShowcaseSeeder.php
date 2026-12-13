@@ -63,44 +63,44 @@ class MarketplaceShowcaseSeeder extends Seeder
         // Rich multi-category products catalog
         $catalogItems = [
             // Elektronik & Gadget
-            ['cat' => 'elektronik', 'name' => 'Headphone Wireless ANC Pro Max', 'price' => 899000, 'disc' => 30, 'weight' => 420, 'img' => '/banners/hero-mega-sale.jpg'],
-            ['cat' => 'elektronik', 'name' => 'Smartwatch AMOLED Fitness GPS', 'price' => 649000, 'disc' => 20, 'weight' => 180, 'img' => '/banners/hero-mega-sale.jpg'],
-            ['cat' => 'elektronik', 'name' => 'TWS Earbuds Low Latency Gaming', 'price' => 279000, 'disc' => 0, 'weight' => 120, 'img' => '/banners/hero-mega-sale.jpg'],
+            ['cat' => 'elektronik', 'name' => 'Headphone Wireless ANC Pro Max', 'price' => 899000, 'disc' => 30, 'weight' => 420, 'img' => '/products/headphone-anc.svg'],
+            ['cat' => 'elektronik', 'name' => 'Smartwatch AMOLED Fitness GPS', 'price' => 649000, 'disc' => 20, 'weight' => 180, 'img' => '/products/smartwatch-amoled.svg'],
+            ['cat' => 'elektronik', 'name' => 'TWS Earbuds Low Latency Gaming', 'price' => 279000, 'disc' => 0, 'weight' => 120, 'img' => '/products/tws-gaming.svg'],
 
             // Fashion Pria
-            ['cat' => 'fashion-pria', 'name' => 'Kemeja Oxford Lengan Panjang Slim Fit', 'price' => 189000, 'disc' => 15, 'weight' => 320, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'fashion-pria', 'name' => 'Sneakers Running Breathable Cloud', 'price' => 459000, 'disc' => 25, 'weight' => 750, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'fashion-pria', 'name' => 'Jaket Coach Windbreaker Waterproof', 'price' => 325000, 'disc' => 0, 'weight' => 500, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
+            ['cat' => 'fashion-pria', 'name' => 'Kemeja Oxford Lengan Panjang Slim Fit', 'price' => 189000, 'disc' => 15, 'weight' => 320, 'img' => '/products/kemeja-oxford.svg'],
+            ['cat' => 'fashion-pria', 'name' => 'Sneakers Running Breathable Cloud', 'price' => 459000, 'disc' => 25, 'weight' => 750, 'img' => '/products/sneakers-cloud.svg'],
+            ['cat' => 'fashion-pria', 'name' => 'Jaket Coach Windbreaker Waterproof', 'price' => 325000, 'disc' => 0, 'weight' => 500, 'img' => '/products/jaket-coach.svg'],
 
             // Fashion Wanita
-            ['cat' => 'fashion-wanita', 'name' => 'Tas Selempang Kulit Minimalist Tan', 'price' => 389000, 'disc' => 35, 'weight' => 480, 'img' => '/banners/hero-mega-sale.jpg'],
-            ['cat' => 'fashion-wanita', 'name' => 'Kacamata Polarized UV400 Classic', 'price' => 159000, 'disc' => 20, 'weight' => 140, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'fashion-wanita', 'name' => 'Cardigan Knitwear Premium Pastel', 'price' => 215000, 'disc' => 0, 'weight' => 360, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
+            ['cat' => 'fashion-wanita', 'name' => 'Tas Selempang Kulit Minimalist Tan', 'price' => 389000, 'disc' => 35, 'weight' => 480, 'img' => '/products/tas-kulit-tan.svg'],
+            ['cat' => 'fashion-wanita', 'name' => 'Kacamata Polarized UV400 Classic', 'price' => 159000, 'disc' => 20, 'weight' => 140, 'img' => '/products/kacamata-uv400.svg'],
+            ['cat' => 'fashion-wanita', 'name' => 'Cardigan Knitwear Premium Pastel', 'price' => 215000, 'disc' => 0, 'weight' => 360, 'img' => '/products/cardigan-pastel.svg'],
 
             // Kebutuhan Rumah & Dapur
-            ['cat' => 'kebutuhan-rumah', 'name' => 'Air Fryer Digital Low Watt 4.5L', 'price' => 799000, 'disc' => 25, 'weight' => 3200, 'img' => '/banners/promo-home-tech.jpg'],
-            ['cat' => 'kebutuhan-rumah', 'name' => 'Mesin Espresso Kopi Otomatis 15 Bar', 'price' => 1490000, 'disc' => 20, 'weight' => 3800, 'img' => '/banners/promo-home-tech.jpg'],
-            ['cat' => 'kebutuhan-rumah', 'name' => 'Smart Speaker WiFi Assistant', 'price' => 429000, 'disc' => 0, 'weight' => 650, 'img' => '/banners/promo-home-tech.jpg'],
+            ['cat' => 'kebutuhan-rumah', 'name' => 'Air Fryer Digital Low Watt 4.5L', 'price' => 799000, 'disc' => 25, 'weight' => 3200, 'img' => '/products/air-fryer.svg'],
+            ['cat' => 'kebutuhan-rumah', 'name' => 'Mesin Espresso Kopi Otomatis 15 Bar', 'price' => 1490000, 'disc' => 20, 'weight' => 3800, 'img' => '/products/mesin-espresso.svg'],
+            ['cat' => 'kebutuhan-rumah', 'name' => 'Smart Speaker WiFi Assistant', 'price' => 429000, 'disc' => 0, 'weight' => 650, 'img' => '/products/smart-speaker.svg'],
 
             // Aksesoris & Outdoor
-            ['cat' => 'aksesoris-olahraga', 'name' => 'Tas Ransel Canvas Waterproof 28L', 'price' => 349000, 'disc' => 15, 'weight' => 780, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'aksesoris-olahraga', 'name' => 'Botol Tumbler Stainless Vacuum 1L', 'price' => 139000, 'disc' => 0, 'weight' => 390, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'aksesoris-olahraga', 'name' => 'Matras Yoga TPE Anti-Slip 8mm', 'price' => 175000, 'disc' => 10, 'weight' => 950, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
+            ['cat' => 'aksesoris-olahraga', 'name' => 'Tas Ransel Canvas Waterproof 28L', 'price' => 349000, 'disc' => 15, 'weight' => 780, 'img' => '/products/ransel-canvas.svg'],
+            ['cat' => 'aksesoris-olahraga', 'name' => 'Botol Tumbler Stainless Vacuum 1L', 'price' => 139000, 'disc' => 0, 'weight' => 390, 'img' => '/products/tumbler-vacuum.svg'],
+            ['cat' => 'aksesoris-olahraga', 'name' => 'Matras Yoga TPE Anti-Slip 8mm', 'price' => 175000, 'disc' => 10, 'weight' => 950, 'img' => '/products/matras-yoga.svg'],
 
             // Kecantikan & Skincare
-            ['cat' => 'kecantikan-skincare', 'name' => 'Serum Niacinamide 10% Brightening', 'price' => 129000, 'disc' => 30, 'weight' => 150, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'kecantikan-skincare', 'name' => 'Sunscreen Gel SPF 50 PA++++', 'price' => 95000, 'disc' => 15, 'weight' => 130, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
-            ['cat' => 'kecantikan-skincare', 'name' => 'Moisturizer Ceramide Barrier Repair', 'price' => 145000, 'disc' => 0, 'weight' => 180, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
+            ['cat' => 'kecantikan-skincare', 'name' => 'Serum Niacinamide 10% Brightening', 'price' => 129000, 'disc' => 30, 'weight' => 150, 'img' => '/products/serum-niacinamide.svg'],
+            ['cat' => 'kecantikan-skincare', 'name' => 'Sunscreen Gel SPF 50 PA++++', 'price' => 95000, 'disc' => 15, 'weight' => 130, 'img' => '/products/sunscreen-gel.svg'],
+            ['cat' => 'kecantikan-skincare', 'name' => 'Moisturizer Ceramide Barrier Repair', 'price' => 145000, 'disc' => 0, 'weight' => 180, 'img' => '/products/moisturizer-ceramide.svg'],
 
             // Komputer & Laptop
-            ['cat' => 'komputer-laptop', 'name' => 'Ultrabook 14 Inch Core i5 16GB/512GB', 'price' => 8499000, 'disc' => 15, 'weight' => 1600, 'img' => '/banners/promo-home-tech.jpg'],
-            ['cat' => 'komputer-laptop', 'name' => 'Keyboard Mechanical Wireless 75%', 'price' => 549000, 'disc' => 25, 'weight' => 820, 'img' => '/banners/promo-home-tech.jpg'],
-            ['cat' => 'komputer-laptop', 'name' => 'Mouse Ergonomis Silent Click Bluetooth', 'price' => 199000, 'disc' => 0, 'weight' => 160, 'img' => '/banners/promo-home-tech.jpg'],
+            ['cat' => 'komputer-laptop', 'name' => 'Ultrabook 14 Inch Core i5 16GB/512GB', 'price' => 8499000, 'disc' => 15, 'weight' => 1600, 'img' => '/products/ultrabook-14.svg'],
+            ['cat' => 'komputer-laptop', 'name' => 'Keyboard Mechanical Wireless 75%', 'price' => 549000, 'disc' => 25, 'weight' => 820, 'img' => '/products/keyboard-mechanical.svg'],
+            ['cat' => 'komputer-laptop', 'name' => 'Mouse Ergonomis Silent Click Bluetooth', 'price' => 199000, 'disc' => 0, 'weight' => 160, 'img' => '/products/mouse-ergonomis.svg'],
 
             // Makanan & Kopi
-            ['cat' => 'makanan-minuman', 'name' => 'Kopi Arabica Gayo Specialty 250g', 'price' => 89000, 'disc' => 20, 'weight' => 270, 'img' => '/banners/promo-home-tech.jpg'],
-            ['cat' => 'makanan-minuman', 'name' => 'Matcha Powder Uji Ceremonial Grade 100g', 'price' => 135000, 'disc' => 0, 'weight' => 150, 'img' => '/banners/promo-home-tech.jpg'],
-            ['cat' => 'makanan-minuman', 'name' => 'Granola Almond Madu Panggang 500g', 'price' => 75000, 'disc' => 15, 'weight' => 540, 'img' => '/banners/promo-fashion-lifestyle.jpg'],
+            ['cat' => 'makanan-minuman', 'name' => 'Kopi Arabica Gayo Specialty 250g', 'price' => 89000, 'disc' => 20, 'weight' => 270, 'img' => '/products/kopi-gayo.svg'],
+            ['cat' => 'makanan-minuman', 'name' => 'Matcha Powder Uji Ceremonial Grade 100g', 'price' => 135000, 'disc' => 0, 'weight' => 150, 'img' => '/products/matcha-uji.svg'],
+            ['cat' => 'makanan-minuman', 'name' => 'Granola Almond Madu Panggang 500g', 'price' => 75000, 'disc' => 15, 'weight' => 540, 'img' => '/products/granola-almond.svg'],
         ];
 
         $seededProducts = [];
@@ -146,13 +146,10 @@ class MarketplaceShowcaseSeeder extends Seeder
                 ]
             );
 
-            if ($product->images()->count() === 0) {
-                ProductImage::create([
-                    'product_id' => $product->id,
-                    'file_path' => $item['img'],
-                    'sort_order' => 0,
-                ]);
-            }
+            ProductImage::updateOrCreate(
+                ['product_id' => $product->id, 'sort_order' => 0],
+                ['file_path' => $item['img']]
+            );
 
             $seededProducts[] = $product;
         }

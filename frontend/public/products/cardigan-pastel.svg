@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FAF5FF"/>
+      <stop offset="100%" stop-color="#F3E8FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" fill="url(#g)"/>
+  <circle cx="100" cy="104" r="58" fill="#FFFFFF" opacity="0.65"/>
+  <path d="M68 54 L132 54 L154 84 L138 102 L126 90 L126 150 L74 150 L74 90 L62 102 L46 84 Z" fill="#C084FC"/><line x1="100" y1="64" x2="100" y2="150" stroke="#FAF5FF" stroke-width="3"/>
+  <text x="100" y="182" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="12" font-weight="700" fill="#7E22CE">Knitwear</text>
+</svg>

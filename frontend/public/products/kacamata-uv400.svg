@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDF2F8"/>
+      <stop offset="100%" stop-color="#FCE7F3"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" fill="url(#g)"/>
+  <circle cx="100" cy="104" r="58" fill="#FFFFFF" opacity="0.65"/>
+  <rect x="44" y="82" width="46" height="32" rx="10" fill="#1F2937" stroke="#BE185D" stroke-width="4"/><rect x="110" y="82" width="46" height="32" rx="10" fill="#1F2937" stroke="#BE185D" stroke-width="4"/><path d="M90 92 Q100 86 110 92" fill="none" stroke="#BE185D" stroke-width="4"/>
+  <text x="100" y="182" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="12" font-weight="700" fill="#BE185D">UV400</text>
+</svg>
