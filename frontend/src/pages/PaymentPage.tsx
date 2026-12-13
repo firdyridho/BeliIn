@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   AlertCircle,
   RefreshCw,
-  ExternalLink,
 } from 'lucide-react';
 import { paymentApi } from '../api/payment';
 import { Payment } from '../types';
@@ -27,9 +26,24 @@ export const PaymentPage: React.FC = () => {
   const [processing, setProcessing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [settled, setSettled] = useState(false);
-  const [timeLeft, setTimeLeft] = useState<string>('15:00');
+  const [timeLeft, setTimeLeft] = useState<string>('--:--');
   const [activeTab, setActiveTab] = useState<'qris' | 'va'>('qris');
   const [snapReady, setSnapReady] = useState(false);
+  const [snapEmbedded, setSnapEmbedded] = useState(false);
+
+  const computeTimeLeft = (expiresAt?: string | null): string => {
+    if (!expiresAt) return '--:--';
+    const diff = new Date(expiresAt).getTime() - Date.now();
+    if (diff <= 0) return '00:00 (Kedaluwarsa)';
+    const totalSecs = Math.floor(diff / 1000);
+    const hrs = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    if (hrs > 0) {
+      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
 
   useEffect(() => {
     if (payment?.provider !== 'midtrans' || !payment.midtrans_snap_url || !payment.midtrans_client_key) {
@@ -54,7 +68,8 @@ export const PaymentPage: React.FC = () => {
       try {
         const res = await paymentApi.getPayment(paymentReference);
         setPayment(res.data);
-        if (res.data?.status === 'settled') {
+        setTimeLeft(computeTimeLeft(res.data?.expires_at));
+        if (res.data?.status === 'settled' || (res.data?.status as string) === 'paid') {
           setSettled(true);
         }
       } catch (err) {
@@ -69,23 +84,66 @@ export const PaymentPage: React.FC = () => {
   useEffect(() => {
     if (!payment?.expires_at || settled) return;
 
+    setTimeLeft(computeTimeLeft(payment.expires_at));
     const interval = setInterval(() => {
-      const expiry = new Date(payment.expires_at).getTime();
-      const now = new Date().getTime();
-      const diff = expiry - now;
-
-      if (diff <= 0) {
-        setTimeLeft('00:00 (Kedaluwarsa)');
+      const next = computeTimeLeft(payment.expires_at);
+      setTimeLeft(next);
+      if (next.includes('Kedaluwarsa')) {
         clearInterval(interval);
-      } else {
-        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-        const secs = Math.floor((diff % (1000 * 60)) / 1000);
-        setTimeLeft(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
       }
     }, 1000);
 
     return () => clearInterval(interval);
   }, [payment?.expires_at, settled]);
+
+  useEffect(() => {
+    if (
+      !snapReady ||
+      settled ||
+      snapEmbedded ||
+      payment?.provider !== 'midtrans' ||
+      !payment?.snap_token
+    ) {
+      return;
+    }
+
+    const snap = (window as any).snap;
+    const container = document.getElementById('midtrans-snap-embed');
+    if (snap && typeof snap.embed === 'function' && container) {
+      container.innerHTML = '';
+      setSnapEmbedded(true);
+      try {
+        snap.embed(payment.snap_token, {
+          embedId: 'midtrans-snap-embed',
+          onSuccess: () => handleSyncMidtrans(),
+          onPending: () => handleSyncMidtrans(),
+          onError: () => toast.error('Pembayaran Midtrans gagal atau dibatalkan.'),
+          onClose: () => handleSyncMidtrans(),
+        });
+      } catch {
+        setSnapEmbedded(false);
+      }
+    }
+  }, [snapReady, settled, snapEmbedded, payment?.provider, payment?.snap_token]);
+
+  useEffect(() => {
+    if (settled || payment?.provider !== 'midtrans' || !paymentReference) return;
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        paymentApi
+          .syncStatus(paymentReference)
+          .then((res) => {
+            if (res.data?.status === 'settled' || (res.data?.status as string) === 'paid') {
+              setPayment(res.data);
+              setSettled(true);
+              toast.success('Pembayaran Midtrans telah terkonfirmasi lunas!', 'Pembayaran Lunas');
+            }
+          })
+          .catch(() => {});
+      }
+    }, 5000);
+    return () => window.clearInterval(poll);
+  }, [settled, payment?.provider, paymentReference, toast]);
 
   const handleSyncMidtrans = async () => {
     if (!paymentReference) return;
@@ -281,33 +339,42 @@ export const PaymentPage: React.FC = () => {
               </Link>
             </div>
           ) : payment.provider === 'midtrans' ? (
-            <div className="p-5 bg-gradient-to-br from-brand-50/70 to-slate-50 rounded-2xl border border-brand-200 space-y-4 text-center animate-fade-in">
-              <div className="space-y-1">
+            <div className="p-4 sm:p-5 bg-gradient-to-br from-brand-50/70 to-slate-50 rounded-2xl border border-brand-200 space-y-4 animate-fade-in">
+              <div className="text-center space-y-1">
                 <span className="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-[10px] font-bold uppercase tracking-wider">
                   Midtrans Payment Gateway
                 </span>
                 <h3 className="text-sm font-extrabold text-ink-primary pt-1">
-                  Bayar Aman via Midtrans Snap
+                  Selesaikan Pembayaran di Bawah Ini
                 </h3>
                 <p className="text-[11px] text-ink-secondary">
-                  Pilih QRIS, Virtual Account (BCA/BNI/BRI/Mandiri/Permata), GoPay, ShopeePay, atau Kartu Kredit/Debit.
+                  Pilih metode pembayaran Midtrans langsung di halaman ini tanpa berpindah situs. Status otomatis terverifikasi.
                 </p>
+              </div>
+
+              <div
+                id="midtrans-snap-embed"
+                className="w-full min-h-[380px] rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center"
+              >
+                {!snapReady && (
+                  <p className="text-xs text-ink-secondary p-6">Memuat form pembayaran Midtrans...</p>
+                )}
               </div>
 
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <Button
                   variant="primary"
-                  size="lg"
+                  size="md"
                   fullWidth
                   onClick={handleOpenMidtransSnap}
                   disabled={!snapReady && !payment.checkout_url}
                   leftIcon={<CreditCard className="w-4 h-4" />}
                 >
-                  Bayar via Midtrans Sekarang
+                  Buka Popup Midtrans
                 </Button>
                 <Button
                   variant="outline"
-                  size="lg"
+                  size="md"
                   isLoading={processing}
                   onClick={handleSyncMidtrans}
                   leftIcon={<RefreshCw className="w-4 h-4" />}
@@ -315,18 +382,6 @@ export const PaymentPage: React.FC = () => {
                   Cek Status
                 </Button>
               </div>
-
-              {payment.checkout_url && (
-                <a
-                  href={payment.checkout_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
-                >
-                  <span>Atau buka halaman pembayaran Midtrans di tab baru</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
             </div>
           ) : (
             <>

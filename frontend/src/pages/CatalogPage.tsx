@@ -58,6 +58,7 @@ export const CatalogPage: React.FC = () => {
     ? Number(searchParams.get('category_id'))
     : undefined;
   const searchQuery = searchParams.get('search') || '';
+  const promoParam = searchParams.get('promo') || '';
   const currentPage = searchParams.get('page') ? Number(searchParams.get('page')) : 1;
 
   useEffect(() => {
@@ -109,6 +110,7 @@ export const CatalogPage: React.FC = () => {
         const res = await catalogApi.getProducts({
           category_id: selectedCategory,
           search: searchQuery || undefined,
+          promo: promoParam || undefined,
           page: currentPage,
           per_page: 16,
           is_local: appliedFilters.isLocal || undefined,
@@ -134,7 +136,7 @@ export const CatalogPage: React.FC = () => {
       }
     }
     fetchProducts();
-  }, [selectedCategory, searchQuery, currentPage, appliedFilters]);
+  }, [selectedCategory, searchQuery, promoParam, currentPage, appliedFilters]);
 
   const handleCategoryChange = (catId?: number) => {
     const nextParams = new URLSearchParams(searchParams);

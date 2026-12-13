@@ -34,7 +34,7 @@ class PublicCatalogController extends Controller
 
     public function products(Request $request): JsonResponse
     {
-        $query = Product::with(['store', 'category', 'variants', 'images'])
+        $query = Product::with(['store', 'category', 'variants', 'images', 'promoEvent'])
             ->withCount(['reviews' => fn ($q) => $q->where('status', 'published')])
             ->withAvg(['reviews' => fn ($q) => $q->where('status', 'published')], 'rating')
             ->where('status', 'published');
@@ -66,6 +66,22 @@ class PublicCatalogController extends Controller
         if ($request->filled('max_price')) {
             $query->whereHas('variants', function ($q) use ($request) {
                 $q->where('price_amount', '<=', $request->input('max_price'));
+            });
+        }
+
+        if ($request->filled('promo') || $request->boolean('discounted')) {
+            $now = now();
+            $query->where(function ($q) use ($now) {
+                $q->where(function ($sq) use ($now) {
+                    $sq->whereNotNull('discount_percent')
+                        ->where('discount_percent', '>', 0)
+                        ->where(fn ($t) => $t->whereNull('discount_starts_at')->orWhere('discount_starts_at', '<=', $now))
+                        ->where(fn ($t) => $t->whereNull('discount_ends_at')->orWhere('discount_ends_at', '>=', $now));
+                })->orWhereHas('promoEvent', function ($eq) use ($now) {
+                    $eq->where('is_active', true)
+                        ->where(fn ($t) => $t->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                        ->where(fn ($t) => $t->whereNull('ends_at')->orWhere('ends_at', '>=', $now));
+                });
             });
         }
 

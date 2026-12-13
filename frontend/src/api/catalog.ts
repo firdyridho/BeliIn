@@ -14,6 +14,8 @@ export interface GetProductsParams {
   promo_programs?: string[];
   min_price?: number;
   max_price?: number;
+  promo?: string;
+  discounted?: boolean;
 }
 
 export const catalogApi = {
@@ -26,6 +28,8 @@ export const catalogApi = {
     const qParams: Record<string, any> = {};
 
     if (params?.category_id !== undefined) qParams.category_id = params.category_id;
+    if (params?.promo) qParams.promo = params.promo;
+    if (params?.discounted) qParams.discounted = 1;
     if (params?.q) {
       qParams.q = params.q;
     } else if (params?.search) {

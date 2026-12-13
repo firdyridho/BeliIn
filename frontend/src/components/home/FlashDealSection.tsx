@@ -69,9 +69,29 @@ export const FlashDealSection: React.FC<FlashDealSectionProps> = ({
   const title = event?.title || 'Flash Deal BeliIn';
   const subtitle = event?.subtitle || 'Penawaran terbatas dari toko pilihan & event resmi BeliIn.';
   const badgeText = event?.badge_text || 'Flash Deal';
+  const eventBanner = event?.banner_image_url
+    ? event.banner_image_url.startsWith('/banners/')
+      ? event.banner_image_url
+      : resolveMediaUrl(event.banner_image_url)
+    : null;
 
   return (
     <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E3A8A] text-white shadow-soft p-5 sm:p-6">
+      {eventBanner && (
+        <>
+          <img
+            src={eventBanner}
+            alt={title}
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-luminosity pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1E3A8A]/90 via-[#1D4ED8]/80 to-[#1E3A8A]/90"
+          />
+        </>
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-16 -right-16 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl"

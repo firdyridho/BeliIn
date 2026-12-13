@@ -45,7 +45,7 @@ class PromotionsAndRealtimeChatTest extends TestCase
             'name' => 'Headphone Studio Pro',
             'slug' => 'headphone-studio-pro',
             'weight_gram' => 400,
-            'status' => 'active',
+            'status' => 'published',
         ]);
         $variant = ProductVariant::create([
             'product_id' => $product->id,
@@ -97,6 +97,12 @@ class PromotionsAndRealtimeChatTest extends TestCase
             ->assertJsonPath('data.hero_banners.0.title', 'Mega Sale BeliIn')
             ->assertJsonPath('data.discounted_products.0.min_price', 150000)
             ->assertJsonPath('data.promoted_products.0.id', $product->id);
+
+        // Public catalog ?promo=flash returns discounted/promo products
+        $this->getJson('/api/v1/products?promo=flash')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.id', $product->id)
+            ->assertJsonPath('data.0.discount_percent', 25);
 
         // Buyer checks out discounted item -> subtotal is 150000 (not 200000)
         $buyer = User::factory()->create();

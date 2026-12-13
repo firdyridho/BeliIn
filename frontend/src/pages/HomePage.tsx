@@ -18,7 +18,6 @@ import { Button, EmptyState, ProductCardSkeleton, Skeleton, cn } from '../compon
 import { HeroBanner } from '../components/home/HeroBanner';
 import { CategorySection } from '../components/home/CategorySection';
 import { FlashDealSection } from '../components/home/FlashDealSection';
-import { MarketplaceFeaturesSection } from '../components/home/MarketplaceFeaturesSection';
 import { useWishlist } from '../utils/wishlist';
 import { resolveMediaUrl } from '../utils/media';
 
@@ -483,9 +482,6 @@ export const HomePage: React.FC = () => {
           ))}
         </div>
       </section>
-
-      {/* 8. Marketplace Platform Features */}
-      <MarketplaceFeaturesSection />
     </div>
   );
 };

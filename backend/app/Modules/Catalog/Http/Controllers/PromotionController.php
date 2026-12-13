@@ -50,7 +50,7 @@ class PromotionController extends Controller
             ->with(['store', 'category', 'variants.inventory', 'images', 'promoEvent'])
             ->withCount('reviews')
             ->withAvg('reviews', 'rating')
-            ->where('status', 'active')
+            ->where('status', 'published')
             ->where(function ($q) use ($now) {
                 $q->where(function ($sq) use ($now) {
                     $sq->whereNotNull('discount_percent')
@@ -122,7 +122,7 @@ class PromotionController extends Controller
         $promotedProducts = $activeAds
             ->where('placement', 'featured_product')
             ->map(fn ($ad) => $ad->product)
-            ->filter(fn ($p) => $p && $p->status === 'active')
+            ->filter(fn ($p) => $p && $p->status === 'published')
             ->unique('id')
             ->values();
 

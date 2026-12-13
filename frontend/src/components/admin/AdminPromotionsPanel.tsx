@@ -42,6 +42,8 @@ export const AdminPromotionsPanel: React.FC = () => {
     const d = new Date(Date.now() + 3 * 86400_000);
     return d.toISOString().slice(0, 16);
   });
+  const [evBannerUrl, setEvBannerUrl] = useState('/banners/hero-mega-sale.jpg');
+  const [uploadingEv, setUploadingEv] = useState(false);
   const [savingEvent, setSavingEvent] = useState(false);
 
   // Banner form
@@ -84,6 +86,7 @@ export const AdminPromotionsPanel: React.FC = () => {
       await promotionsApi.adminCreateEvent({
         title: evTitle.trim(),
         subtitle: evSubtitle.trim() || null,
+        banner_image_url: evBannerUrl.trim() || null,
         discount_percent: evDiscount,
         ends_at: evEndsAt ? new Date(evEndsAt).toISOString() : undefined,
         is_active: true,
@@ -241,6 +244,43 @@ export const AdminPromotionsPanel: React.FC = () => {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-brand-500"
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-ink-secondary">Foto / Banner Event</label>
+              <select
+                value={evBannerUrl}
+                onChange={(e) => setEvBannerUrl(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              >
+                {PRESET_BANNERS.map((p) => (
+                  <option key={p.url} value={p.url}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-ink-primary cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{uploadingEv ? 'Mengunggah...' : 'Upload Foto Banner Event'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingEv(true);
+                    try {
+                      const res = await promotionsApi.adminUploadBannerImage(file);
+                      setEvBannerUrl(res.data.url);
+                      toast.success('Foto banner event berhasil diunggah.');
+                    } catch {
+                      toast.error('Gagal mengunggah foto banner event.');
+                    } finally {
+                      setUploadingEv(false);
+                    }
+                  }}
+                />
+              </label>
             </div>
             <button
               type="submit"
