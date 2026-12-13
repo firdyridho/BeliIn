@@ -194,15 +194,15 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[540px] max-h-[75vh]">
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[560px] sm:h-[600px] max-h-[78vh]">
       {/* Left: Conversation List */}
       <div
         className={cn(
-          'md:col-span-4 border-r border-slate-200 flex flex-col bg-slate-50/50',
+          'md:col-span-4 border-r border-slate-200 flex flex-col min-h-0 overflow-hidden bg-slate-50/50',
           selectedId ? 'hidden md:flex' : 'flex'
         )}
       >
-        <div className="px-4 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between">
+        <div className="px-4 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between shrink-0">
           <h3 className="text-sm font-extrabold text-ink-primary flex items-center gap-2">
             <MessageCircle className="w-4 h-4 text-brand-600" />
             <span>Daftar Percakapan</span>
@@ -212,7 +212,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
           {loadingList ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3, 4].map((n) => (
@@ -296,7 +296,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       {/* Right: Active Chat Room */}
       <div
         className={cn(
-          'md:col-span-8 flex flex-col bg-slate-50/30',
+          'md:col-span-8 flex flex-col min-h-0 overflow-hidden bg-slate-50/30',
           !selectedId ? 'hidden md:flex' : 'flex'
         )}
       >
@@ -311,7 +311,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         ) : (
           <>
             {/* Chat Header */}
-            <div className="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
@@ -354,7 +354,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             </div>
 
             {/* Messages Feed */}
-            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div ref={messagesContainerRef} className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
               {loadingChat ? (
                 <div className="space-y-3">
                   <Skeleton className="h-12 w-2/3 rounded-2xl" />
@@ -450,7 +450,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             {/* Composer */}
             <form
               onSubmit={handleSend}
-              className="p-3 border-t border-slate-200 bg-white flex items-center gap-2"
+              className="p-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0"
             >
               <input
                 type="text"
