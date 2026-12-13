@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Percent, Megaphone, Plus, Trash2, Upload, Sparkles } from 'lucide-react';
+import { Percent, Megaphone, Plus, Trash2, Upload, Tag } from 'lucide-react';
 import { promotionsApi, SellerAdRecord, PromoEventItem } from '../../api/promotions';
 import { Product } from '../../types';
 import { Skeleton, useToast, cn } from '../ui';
@@ -134,7 +134,7 @@ export const SellerPromotionsPanel: React.FC<SellerPromotionsPanelProps> = ({
         <div className="rounded-2xl bg-gradient-to-r from-brand-50 to-indigo-50 border border-brand-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5" />
+              <Tag className="w-5 h-5" />
             </div>
             <div>
               <p className="text-xs font-extrabold text-brand-900">

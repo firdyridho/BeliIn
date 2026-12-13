@@ -7,10 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
-  Store,
   RotateCcw,
   Headphones,
-  Sparkles,
 } from 'lucide-react';
 import { HomeBannerItem, promotionsApi } from '../../api/promotions';
 import { resolveMediaUrl } from '../../utils/media';
@@ -132,6 +130,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ banners = [], loading = 
             <img
               src={slideImage}
               alt={slide.title}
+              decoding="async"
+              fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover object-right opacity-95 transition-transform duration-700 group-hover:scale-[1.02]"
             />
           )}
@@ -165,15 +165,11 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ banners = [], loading = 
 
           {/* Content */}
           <div className="relative z-10 p-6 sm:p-9 lg:p-10 max-w-xl space-y-3 sm:space-y-4 my-auto">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-extrabold uppercase tracking-wider">
-                <Sparkles className="w-3 h-3 text-amber-600" />
-                {slide.badge_text || 'Promo BeliIn'}
-              </span>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-brand-700">
+              <span>{slide.badge_text || 'Promo BeliIn'}</span>
               {slide.source === 'seller_ad' && slide.store_name && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-100 text-[11px] font-bold">
-                  <Store className="w-3 h-3" />
-                  Iklan: {slide.store_name}
+                <span className="text-ink-secondary font-semibold normal-case tracking-normal">
+                  • {slide.store_name}
                 </span>
               )}
             </div>
@@ -262,11 +258,10 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ banners = [], loading = 
           {/* Help Center Moderator & Seller Promo Card */}
           <div className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 flex flex-col justify-between shadow-card">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
-                <Headphones className="w-3 h-3" />
-                <span>Bantuan Live Moderator</span>
-              </div>
-              <h3 className="text-sm font-extrabold text-ink-primary pt-1">
+              <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
+                Layanan Bantuan
+              </p>
+              <h3 className="text-sm font-extrabold text-ink-primary">
                 Butuh Bantuan atau Komplain?
               </h3>
               <p className="text-[11px] text-ink-secondary leading-relaxed">

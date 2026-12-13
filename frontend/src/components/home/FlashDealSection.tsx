@@ -78,10 +78,10 @@ export const FlashDealSection: React.FC<FlashDealSectionProps> = ({
       />
       <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/15">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[11px] font-extrabold uppercase tracking-wider">
-            <Zap className="w-3.5 h-3.5 fill-slate-900" />
+          <p className="text-[11px] font-extrabold uppercase tracking-widest text-amber-300 flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 fill-amber-300" />
             <span>{badgeText}</span>
-          </div>
+          </p>
           <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">{title}</h2>
           <p className="text-xs sm:text-sm text-blue-100 max-w-xl">{subtitle}</p>
         </div>
@@ -132,6 +132,7 @@ export const FlashDealSection: React.FC<FlashDealSectionProps> = ({
                     <img
                       src={img}
                       alt={product.name}
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"
                     />

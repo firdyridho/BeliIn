@@ -32,8 +32,8 @@ export function resolveMediaUrl(path?: string | null): string | undefined {
  */
 export async function compressImageIfNeeded(
   file: File,
-  maxBytes = 1_500_000,
-  maxDimension = 1600
+  maxBytes = 350_000,
+  maxDimension = 1200
 ): Promise<File> {
   if (!file.type.startsWith('image/') || file.size <= maxBytes) {
     return file;

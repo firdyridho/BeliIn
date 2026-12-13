@@ -16,7 +16,7 @@ import {
   Scale,
   Coins,
   ExternalLink,
-  Sparkles,
+  Tag,
 } from 'lucide-react';
 import { User } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
@@ -107,7 +107,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'users', label: 'Pengguna & Role', icon: Users },
     { id: 'orders', label: 'Semua Pesanan', icon: ShoppingCart },
     { id: 'vouchers', label: 'Voucher Promo', icon: Ticket },
-    { id: 'promotions', label: 'Banner, Event & Iklan', icon: Sparkles },
+    { id: 'promotions', label: 'Banner, Event & Iklan', icon: Tag },
   ];
 
   const handleSelect = (section: AdminSection) => {

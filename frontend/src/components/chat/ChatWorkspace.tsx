@@ -42,8 +42,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [sending, setSending] = useState(false);
   const [productContextId, setProductContextId] = useState<number | null>(attachedProductId);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<number | null>(null);
+  const prevMsgCountRef = useRef<number>(0);
+  const forceScrollRef = useRef<boolean>(true);
 
   useEffect(() => {
     if (initialConversationId) setSelectedId(initialConversationId);
@@ -107,6 +109,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       setMessages([]);
       return;
     }
+    forceScrollRef.current = true;
+    prevMsgCountRef.current = 0;
     loadConversationDetail(selectedId);
     const msgPoll = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -117,7 +121,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   }, [selectedId, loadConversationDetail]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = messagesContainerRef.current;
+    if (!el) return;
+
+    const hasNewMessages = messages.length > prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNearBottom = distanceFromBottom < 140;
+
+    if (forceScrollRef.current || (hasNewMessages && isNearBottom)) {
+      el.scrollTop = el.scrollHeight;
+      forceScrollRef.current = false;
+    }
   }, [messages.length, activeConv?.peer_is_typing]);
 
   const handleTypingChange = (val: string) => {
@@ -138,6 +154,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     e.preventDefault();
     if (!selectedId || !inputBody.trim() || sending) return;
     setSending(true);
+    forceScrollRef.current = true;
     try {
       const res = await chatApi.sendMessage(selectedId, {
         body: inputBody.trim(),
@@ -337,7 +354,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             </div>
 
             {/* Messages Feed */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-3">
               {loadingChat ? (
                 <div className="space-y-3">
                   <Skeleton className="h-12 w-2/3 rounded-2xl" />
@@ -428,8 +445,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   </div>
                 </div>
               )}
-
-              <div ref={messagesEndRef} />
             </div>
 
             {/* Composer */}

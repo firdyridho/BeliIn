@@ -7,10 +7,7 @@ import {
   AlertCircle,
   Heart,
   SlidersHorizontal,
-  Sparkles,
-  Megaphone,
   Star,
-  Store,
   CheckCircle2,
 } from 'lucide-react';
 import { catalogApi } from '../api/catalog';
@@ -135,10 +132,9 @@ export const HomePage: React.FC = () => {
       {showcase?.top_bar ? (
         <Link
           to={showcase.top_bar.cta_url || '/catalog'}
-          className="block rounded-xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 text-white px-4 py-2.5 text-center shadow-xs hover:brightness-105 transition-all"
+          className="block rounded-xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 text-white px-4 py-2 text-center shadow-xs hover:brightness-105 transition-all"
         >
-          <p className="text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+          <p className="text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2">
             <span>{showcase.top_bar.title}</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </p>
@@ -146,11 +142,10 @@ export const HomePage: React.FC = () => {
       ) : (
         <Link
           to="/catalog"
-          className="block rounded-xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 text-white px-4 py-2.5 text-center shadow-xs hover:brightness-105 transition-all"
+          className="block rounded-xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 text-white px-4 py-2 text-center shadow-xs hover:brightness-105 transition-all"
         >
-          <p className="text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>Promo BeliIn Live! Nikmati Diskon Seller, Event Resmi & Pembayaran Midtrans / COD</span>
+          <p className="text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2">
+            <span>Promo BeliIn Live — Nikmati Diskon Seller, Event Resmi & Pembayaran Midtrans / COD</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </p>
         </Link>
@@ -174,13 +169,10 @@ export const HomePage: React.FC = () => {
         <section className="space-y-4">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 mb-1">
-                <Megaphone className="w-3 h-3" />
-                <span>Iklan Pilihan Seller</span>
-              </div>
               <h2 className="text-lg sm:text-xl font-extrabold text-ink-primary tracking-tight">
                 Produk Sorotan Toko
               </h2>
+              <p className="text-xs text-ink-secondary">Penawaran pilihan langsung dari mitra toko BeliIn</p>
             </div>
             <Link
               to="/catalog"
@@ -241,6 +233,8 @@ export const HomePage: React.FC = () => {
                     <img
                       src={splitImg}
                       alt={split.title}
+                      loading="lazy"
+                      decoding="async"
                       className="absolute inset-0 w-full h-full object-cover object-right group-hover:scale-105 transition-transform duration-500"
                     />
                   )}
@@ -249,10 +243,10 @@ export const HomePage: React.FC = () => {
                     className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-transparent"
                   />
                   <div className="relative z-10 p-6 max-w-xs space-y-2">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
-                      {split.source === 'seller_ad' && <Store className="w-3 h-3" />}
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
                       {split.badge_text || 'Promo'}
-                    </span>
+                      {split.source === 'seller_ad' && split.store_name ? ` • ${split.store_name}` : ''}
+                    </p>
                     <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
                       {split.title}
                     </h3>

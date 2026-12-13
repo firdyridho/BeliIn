@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Sparkles,
+  Tag,
   Image as ImageIcon,
   Plus,
   Trash2,
@@ -155,7 +155,7 @@ export const AdminPromotionsPanel: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-extrabold text-ink-primary flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-brand-600" />
+            <Tag className="w-5 h-5 text-brand-600" />
             <span>Manajemen Event, Banner & Iklan Beranda</span>
           </h2>
           <p className="text-xs text-ink-secondary">
